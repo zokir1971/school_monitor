@@ -3,7 +3,7 @@ from collections import defaultdict
 from decimal import Decimal
 from sqlalchemy import select
 from app.modules.education.helpers.home_scope import today
-from app.modules.education.models import SchoolStudentEnrollment as Enrollment,SchoolStudent as Student,Subject
+from app.modules.education.models import SchoolStudentEnrollment as Enrollment,SchoolStudent as Student,Subject,SubjectCategory
 from app.modules.education.models_study_plans import SchoolStudyPlan as Plan,SchoolStudyPlanLine as Allocation,CurriculumVersionLine as Norm,SchoolStudyPlanCourse as Course,CurriculumVersion as Version
 from app.modules.education.models_home_education import HomeEducation as Period,HomeStudyPlan as HomePlan,HomeStudyPlanLine as HomeLine
 from app.modules.education.repositories.study_plan_repo import StudyPlanRepo as Repo
@@ -45,6 +45,8 @@ async def build(db,sid,year):
     mapped_subjects={s.id:s for s in(await db.scalars(select(Subject).where(Subject.id.in_(set(mapped.values()))))).all()}if mapped else{}
     for c in classes:
         if (regular[c.id]or not all_roster[c.id])and c.id not in byclass:issues.append(('home_missing_class',c.name))
+    subjects={s.id:s for s in (await db.scalars(select(Subject).where(Subject.id.in_({n.subject_id for a,n in allocations}|set(mapped.values()))))).all()}
+    categories={c.id:c for c in (await db.scalars(select(SubjectCategory))).all()}
     classroom=[];curriculum=[];sources=[]
     for a,n in allocations:
         p=planmap[a.plan_id];c=classmap[p.class_id]
@@ -61,6 +63,8 @@ async def build(db,sid,year):
             if not line.weekly:continue
             actual=mapped_subjects.get(mapped.get(n.subject_id));name=getattr(line,'name',None)or a.course_name
             row=dict(class_id=c.id,class_name=c.name,language=c.instruction_language,track=c.education_track or'',subject_id=mapped.get(n.subject_id,n.subject_id),source_subject_id=n.subject_id,component=n.component,course=bool(name),course_id=(line.origin_course_id or line.id)if isinstance(line,Course)else None,offer_id=offer.id if offer else None,name_ru=name or((actual.name_ru or n.name_ru)if actual else n.name_ru),name_kk=name or((actual.name_kz or n.name_kk)if actual else n.name_kk),weekly=line.weekly,annual=line.annual,groups=count,extra_weekly=line.weekly*(count-1),teacher_weekly=line.weekly*count,teacher_annual=line.annual*count,plan_id=p.id,version_id=p.version_id)
+            subject=subjects.get(n.subject_id);category=categories.get(subject.category_id)if subject else None
+            row.update(category_id=category.id if category else None,category_ru=category.name_ru if category else '',category_kk=category.name_kz if category else '',category_order=category.sort_order if category else 9999,subject_order=subject.sort_order if subject else 9999,norm_order=n.id)
             curriculum.append(row)
             # The matrix retains approved curriculum norms even when a class has only home pupils.
             # The current teaching load excludes such a classroom; unknown roster is flagged, not silently zeroed.
@@ -105,10 +109,32 @@ async def build(db,sid,year):
     from app.modules.org.models import School
     school=await db.scalar(select(School).where(School.id==sid))
     annual_totals=dict(classroom=sum((r['annual']for r in classroom),Decimal(0)),extra=sum((r['annual']*(r['groups']-1)for r in classroom),Decimal(0)),home=sum((r['annual']for r in home),Decimal(0)))
-    columns=[dict(id=c.id,name=c.name,grade=c.grade_level,language=c.instruction_language,track=c.education_track or'',plan_id=byclass[c.id].id)for c in classes if c.id in byclass]
+    columns=[dict(id=c.id,name=c.name,grade=c.grade_level,language=c.instruction_language,track=c.education_track or'',pupils=len(all_roster[c.id]),regular_pupils=len(regular[c.id]),roster_known=bool(all_roster[c.id]),plan_id=byclass[c.id].id)for c in classes if c.id in byclass]
+    # Export-only metadata; no rule generation, assignment or subgroup mutation here.
+    from app.modules.education.services import grouping_policy_service as G
+    rules={r.id:r for r in await CurriculumRepo.rules(db,include_scoped=True)}
+    profile=await G.context(db,sid,year);policies=await G.policies(db,year,sid)
+    grouping_rules=[]
+    for (cid,subject_id),offer in offers.items():
+        if cid not in byclass:continue
+        rule=rules.get(offer.rule_id);subject=subjects.get(subject_id)
+        if not rule or not subject:continue
+        if not any(r['class_id']==cid and r['subject_id']==subject_id for r in curriculum):continue
+        try:
+            decision=G.resolve(rule,subject,profile,policies,rules,len(regular[cid]),offer,class_id=cid,school_id=sid)
+            policy=next((p for p in policies if p.id==decision.policy_id),None)
+            mode=decision.label
+            threshold=(policy.urban_threshold if profile and profile.locality=='urban' else policy.rural_threshold)if policy and mode=='locality' else(policy.threshold if policy else rule.split_threshold)
+            if mode=='locality' and policy is None:
+                threshold=16 if profile and profile.school_kind=='small' else 24 if profile and profile.locality=='urban' else 20
+            if mode=='whole' and not offer.split_enabled:continue
+            grouping_rules.append(dict(class_name=classmap[cid].name,subject_ru=subject.name_ru or subject.name_kz,subject_kk=subject.name_kz,mode=mode,threshold=threshold,capacity=policy.max_group_size if policy else None,groups=policy.group_count if policy else 2,minimum=policy.min_group_count if policy else 1))
+            if decision.count!=(offer.group_count if offer.split_enabled else 1):issues.append(('grouping_pending',classmap[cid].name+' · '+(subject.name_ru or subject.name_kz)))
+        except ValueError:
+            issues.append(('home_groups_check',classmap[cid].name+' · '+(subject.name_ru or subject.name_kz)))
     matrix=make_matrix(curriculum,columns)
     matrix_totals={c['id']:{key:sum((row['cells'].get(c['id'],{}).get(key,Decimal(0))for row in matrix),Decimal(0))for key in ['weekly','annual']}for c in columns}
-    return dict(day=day,year=year,school_name=school.name if school else str(sid),school_id=sid,classroom=classroom,curriculum=curriculum,matrix=matrix,matrix_totals=matrix_totals,columns=columns,home=home,home_register=home_register,sources=sources,pending=pending,annual_totals=annual_totals,issues=list(dict.fromkeys(issues)),totals=totals)
+    return dict(day=day,year=year,school_name=school.name if school else str(sid),school_id=sid,classroom=classroom,curriculum=curriculum,matrix=matrix,matrix_totals=matrix_totals,columns=columns,home=home,home_register=home_register,sources=sources,pending=pending,grouping_rules=grouping_rules,annual_totals=annual_totals,issues=list(dict.fromkeys(issues)),totals=totals)
 
 
 def make_matrix(rows,columns):
