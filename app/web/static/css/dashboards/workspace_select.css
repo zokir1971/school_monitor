@@ -1,3 +1,15 @@
-.workspace-choice__form{margin:0;min-width:0}.workspace-choice__button{width:100%;height:100%;text-align:left;font-family:inherit;cursor:pointer}.workspace-choice--active{border-color:#2563eb;background:#eff6ff}.workspace-choice--active a{margin-top:12px;color:#1d4ed8}.role-dashboard__section-note{font-size:13px;line-height:1.5;color:#586b84;margin:14px 0 0}
-
-.workspace-choice__title{display:block;font-weight:700;font-size:1.1rem;margin-bottom:.6rem}
+/* Card geometry belongs to articles; shared action styles apply only to footer controls. */
+.workspace-picker .role-dashboard__grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch;grid-auto-rows:1fr}
+.workspace-picker .workspace-picker__intro{margin:0 0 20px;color:#586b84;line-height:1.6}
+.workspace-picker .workspace-choice{display:flex;flex-direction:column;min-height:190px;padding:20px;background:#fff;border:1px solid #dbe3ef;border-radius:12px}
+.workspace-picker .workspace-choice--active{border-color:#2563eb;background:#eff6ff}
+.workspace-picker .workspace-choice__heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-height:44px}
+.workspace-picker .workspace-choice__title{margin:0;color:#172b4d;font-size:17px;line-height:1.4;font-weight:700;overflow-wrap:anywhere}
+.workspace-picker .workspace-choice__badge{display:inline-flex;align-items:center;flex-shrink:0;padding:3px 9px;border-radius:20px;background:#245cf3;color:#fff;font-size:11px;font-weight:600;line-height:18px;white-space:nowrap}
+.workspace-picker .workspace-choice__description{margin:10px 0 18px;color:#586b84;font-size:14px;line-height:1.5}
+.workspace-picker .workspace-choice__footer{margin-top:auto}
+.workspace-picker .workspace-choice__form{margin:0;min-width:0}
+.workspace-picker .workspace-choice__footer :is(a,button){width:100%}
+.workspace-picker .workspace-choice:focus-within{outline:2px solid #2563eb;outline-offset:3px}
+.role-dashboard__section-note{font-size:13px;line-height:1.5;color:#586b84;margin:14px 0 0}
+@media(max-width:700px){.workspace-picker .role-dashboard__grid{grid-template-columns:minmax(0,1fr)}.workspace-picker .workspace-choice{min-height:180px}.workspace-picker .workspace-choice__heading{flex-wrap:wrap;min-height:0}}
