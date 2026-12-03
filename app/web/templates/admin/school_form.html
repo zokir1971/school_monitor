@@ -153,6 +153,7 @@
     {% endif %}
 
     <form method="post" action="{{ form_action }}">
+      {% if editing %}<input type="hidden" name="return_to" value="{{ school_return_to|default('/schools/') }}">{% endif %}
       <div class="grid">
         <div class="field">
           <label for="region_id">{{ _('Область') }}</label>
@@ -223,12 +224,13 @@
           {% if editing %}{{ _('Сохранить изменения') }}{% else %}{{ _('Создать школу') }}{% endif %}
         </button>
 
-        <a href="{{ request.url_for('schools_page') }}" class="btn btn--secondary" data-sm-action="nav" data-sm-back="true">
+        <a href="{{ school_return_to|default('/schools/') }}" class="btn btn--secondary" data-sm-action="nav">
           {{ _('Назад к списку') }}
         </a>
       </div>
     </form>
   </div>
+{% include 'admin/_school_classification_edit.html' %}
 </div>
 
 <script>

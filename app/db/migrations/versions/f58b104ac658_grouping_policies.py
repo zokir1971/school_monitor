@@ -1,0 +1,45 @@
+"""Yearly school classification, audited grouping policies and 1..10 subgroup contexts."""
+from alembic import op
+import sqlalchemy as sa
+revision='f58b104ac658'
+down_revision='f57b104ac657'
+branch_labels=None
+depends_on=None
+
+def upgrade():
+    op.create_table('education_school_grouping_profiles',sa.Column('id',sa.Integer(),primary_key=True),sa.Column('school_id',sa.Integer(),sa.ForeignKey('schools.id',ondelete='RESTRICT'),nullable=False),sa.Column('academic_year_start',sa.Integer(),nullable=False),sa.Column('locality',sa.String(12),nullable=False),sa.Column('school_kind',sa.String(16),nullable=False),sa.Column('changed_by',sa.Integer(),sa.ForeignKey('users.id',ondelete='RESTRICT'),nullable=False),sa.Column('changed_at',sa.DateTime(timezone=True),nullable=False),sa.CheckConstraint('academic_year_start BETWEEN 2000 AND 2100',name='ck_grouping_profile_year'),sa.UniqueConstraint('school_id','academic_year_start',name='uq_school_grouping_year'),sa.CheckConstraint("locality IN ('unknown','urban','rural')",name='ck_school_grouping_locality'),sa.CheckConstraint("school_kind IN ('unknown','general','small','profile','specialized','special')",name='ck_school_grouping_kind'))
+    op.create_table('education_subject_grouping_policies',sa.Column('id',sa.Integer(),primary_key=True),sa.Column('rule_id',sa.Integer(),sa.ForeignKey('curriculum_subject_rules.id',ondelete='RESTRICT'),nullable=False),sa.Column('academic_year_start',sa.Integer(),nullable=False),sa.Column('school_kind',sa.String(16),nullable=False),sa.Column('scope_key',sa.String(80),nullable=False),sa.Column('target_school_id',sa.Integer(),sa.ForeignKey('schools.id',ondelete='RESTRICT')),sa.Column('target_class_id',sa.Integer()),sa.ForeignKeyConstraint(['target_class_id','target_school_id'],['school_classes.id','school_classes.school_id'],name='fk_grouping_policy_target_context',ondelete='RESTRICT'),sa.CheckConstraint('target_class_id IS NULL OR target_school_id IS NOT NULL',name='ck_grouping_target_school'),sa.Column('revision',sa.Integer(),nullable=False),sa.Column('mode',sa.String(12),nullable=False),sa.Column('group_count',sa.Integer(),nullable=False),sa.Column('min_group_count',sa.Integer(),nullable=False),sa.Column('urban_threshold',sa.Integer()),sa.Column('rural_threshold',sa.Integer()),sa.Column('threshold',sa.Integer()),sa.Column('max_group_size',sa.Integer()),sa.Column('basis',sa.String(1000),nullable=False),sa.Column('is_template',sa.Boolean(),nullable=False),sa.Column('is_active',sa.Boolean(),nullable=False),sa.Column('changed_by',sa.Integer(),sa.ForeignKey('users.id',ondelete='RESTRICT'),nullable=False),sa.Column('changed_at',sa.DateTime(timezone=True),nullable=False),sa.CheckConstraint("academic_year_start BETWEEN 2000 AND 2100 AND revision>0 AND length(trim(basis)) BETWEEN 1 AND 1000 AND (mode<>'locality' OR (urban_threshold IS NOT NULL AND rural_threshold IS NOT NULL AND urban_threshold BETWEEN group_count AND 1000 AND rural_threshold BETWEEN group_count AND 1000)) AND (mode<>'fixed' OR (threshold IS NOT NULL AND threshold BETWEEN group_count AND 1000)) AND (mode<>'capacity' OR (max_group_size IS NOT NULL AND max_group_size BETWEEN 2 AND 1000))",name='ck_grouping_policy_fields'),sa.UniqueConstraint('rule_id','academic_year_start','scope_key','revision',name='uq_subject_grouping_revision'),sa.CheckConstraint("mode IN ('whole','locality','fixed','always','manual','capacity')",name='ck_subject_grouping_mode'),sa.CheckConstraint('group_count BETWEEN 2 AND 10 AND min_group_count BETWEEN 1 AND group_count',name='ck_subject_grouping_count'),sa.CheckConstraint("school_kind IN ('any','general','small','profile','specialized','special')",name='ck_subject_grouping_kind'))
+    op.create_index('uq_subject_grouping_current','education_subject_grouping_policies',['rule_id','academic_year_start','scope_key'],unique=True,postgresql_where=sa.text('is_active'),sqlite_where=sa.text('is_active'))
+    with op.batch_alter_table('curriculum_subject_rules')as b:
+        b.drop_constraint('ck_curriculum_split',type_='check');b.create_check_constraint('ck_curriculum_split','split_threshold IS NULL OR split_threshold BETWEEN 2 AND 1000')
+        b.add_column(sa.Column('split_parent_rule_id',sa.Integer(),nullable=True));b.create_foreign_key('fk_curriculum_split_parent','curriculum_subject_rules',['split_parent_rule_id'],['id'],ondelete='RESTRICT')
+    with op.batch_alter_table('school_class_subjects')as b:
+        b.add_column(sa.Column('split_source_rule_id',sa.Integer(),nullable=True));b.create_foreign_key('fk_offer_grouping_source','curriculum_subject_rules',['split_source_rule_id'],['id'],ondelete='RESTRICT')
+        b.add_column(sa.Column('group_count',sa.Integer(),nullable=False,server_default='2'))
+        b.add_column(sa.Column('partition_mode',sa.String(12),nullable=False,server_default='auto'))
+        b.add_column(sa.Column('manual_group_min',sa.Integer(),nullable=False,server_default='1'))
+        b.add_column(sa.Column('manual_group_count',sa.Integer(),nullable=True));b.add_column(sa.Column('manual_group_limit',sa.Integer(),nullable=False,server_default='2'))
+        b.add_column(sa.Column('manual_confirmed',sa.Boolean(),nullable=False,server_default=sa.false()));b.add_column(sa.Column('partition_revision',sa.Integer(),nullable=False,server_default='0'))
+        b.add_column(sa.Column('manual_policy_id',sa.Integer(),nullable=True));b.create_foreign_key('fk_offer_manual_policy','education_subject_grouping_policies',['manual_policy_id'],['id'],ondelete='RESTRICT')
+        b.create_check_constraint('ck_offer_grouping_fields',"group_count BETWEEN 1 AND 10 AND manual_group_limit BETWEEN 2 AND 10 AND manual_group_min BETWEEN 1 AND manual_group_limit AND (manual_group_count IS NULL OR manual_group_count BETWEEN 1 AND 10) AND partition_mode IN ('auto','manual') AND partition_revision>=0")
+    with op.batch_alter_table('school_subject_subgroups')as b:
+        b.drop_constraint('ck_subgroup_number',type_='check');b.create_check_constraint('ck_subgroup_number','number BETWEEN 1 AND 10')
+    op.drop_index('uq_school_course_teacher_active',table_name='education_school_course_teachers')
+    with op.batch_alter_table('education_school_course_teachers')as b:
+        b.add_column(sa.Column('subgroup_id',sa.Integer(),nullable=True));b.create_foreign_key('fk_course_teacher_subgroup','school_subject_subgroups',['subgroup_id'],['id'],ondelete='RESTRICT')
+    op.create_index('uq_school_course_teacher_active','education_school_course_teachers',['course_id',sa.text('coalesce(subgroup_id, 0)')],unique=True,postgresql_where=sa.text('is_active'),sqlite_where=sa.text('is_active'))
+
+def downgrade():
+    if op.get_context().as_sql:raise RuntimeError('Run downgrade online for grouping data checks.')
+    db=op.get_bind()
+    checks=['SELECT 1 FROM education_school_grouping_profiles LIMIT 1','SELECT 1 FROM education_subject_grouping_policies LIMIT 1','SELECT 1 FROM school_subject_subgroups WHERE number>2 LIMIT 1','SELECT 1 FROM education_school_course_teachers WHERE subgroup_id IS NOT NULL LIMIT 1','SELECT 1 FROM curriculum_subject_rules WHERE split_parent_rule_id IS NOT NULL OR(split_threshold IS NOT NULL AND split_threshold<>20) LIMIT 1',"SELECT 1 FROM school_class_subjects WHERE partition_mode='manual'OR group_count>2 OR split_source_rule_id IS NOT NULL LIMIT 1"]
+    if any(db.execute(sa.text(q)).first()for q in checks):raise RuntimeError('Grouping settings, history or multi-group contexts exist. Export/reconcile before downgrade.')
+    op.drop_index('uq_school_course_teacher_active',table_name='education_school_course_teachers')
+    with op.batch_alter_table('education_school_course_teachers')as b:b.drop_constraint('fk_course_teacher_subgroup',type_='foreignkey');b.drop_column('subgroup_id')
+    op.create_index('uq_school_course_teacher_active','education_school_course_teachers',['course_id'],unique=True,postgresql_where=sa.text('is_active'),sqlite_where=sa.text('is_active'))
+    with op.batch_alter_table('school_subject_subgroups')as b:b.drop_constraint('ck_subgroup_number',type_='check');b.create_check_constraint('ck_subgroup_number','number IN (1,2)')
+    with op.batch_alter_table('school_class_subjects')as b:
+        b.drop_constraint('ck_offer_grouping_fields',type_='check');b.drop_constraint('fk_offer_manual_policy',type_='foreignkey');b.drop_constraint('fk_offer_grouping_source',type_='foreignkey')
+        for name in ['split_source_rule_id','manual_policy_id','partition_revision','manual_confirmed','manual_group_limit','manual_group_count','manual_group_min','partition_mode','group_count']:b.drop_column(name)
+    with op.batch_alter_table('curriculum_subject_rules')as b:b.drop_constraint('fk_curriculum_split_parent',type_='foreignkey');b.drop_column('split_parent_rule_id');b.drop_constraint('ck_curriculum_split',type_='check');b.create_check_constraint('ck_curriculum_split','split_threshold IS NULL OR split_threshold=20')
+    op.drop_index('uq_subject_grouping_current',table_name='education_subject_grouping_policies');op.drop_table('education_subject_grouping_policies');op.drop_table('education_school_grouping_profiles')

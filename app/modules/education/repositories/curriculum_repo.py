@@ -2,6 +2,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from sqlalchemy import select
+from app.modules.education.helpers.home_scope import at_home
 from app.modules.education.models import (CurriculumSubjectRule, SubjectMethodProfile, SchoolClassSubject,
                                           SchoolSubjectSubgroup, SchoolSubjectSubgroupMember, SchoolClassSubjectTeacher,
                                           SchoolStudentEnrollment, SchoolStudent, SchoolClass)
@@ -14,6 +15,7 @@ class CurriculumStudent:
     last_name: str
     first_name: str
     middle_name: str | None
+    sex: str | None = None
 
     @property
     def full_name(self) -> str:
@@ -23,9 +25,9 @@ class CurriculumStudent:
 
 class CurriculumRepo:
     @staticmethod
-    async def rules(db):
+    async def rules(db,include_scoped=False):
         return list(
-            (await db.execute(select(CurriculumSubjectRule).order_by(CurriculumSubjectRule.id))).scalars().all())
+            (await db.execute(select(CurriculumSubjectRule).where(True if include_scoped else CurriculumSubjectRule.curriculum_version_id.is_(None)).order_by(CurriculumSubjectRule.id))).scalars().all())
 
     @staticmethod
     async def profiles(db):
@@ -50,12 +52,12 @@ class CurriculumRepo:
                                                           True)))).scalars().all()) if offers else []
         roster = list((await db.execute(
             select(SchoolStudentEnrollment.school_class_id, SchoolStudent.id, SchoolStudent.last_name,
-                   SchoolStudent.first_name, SchoolStudent.middle_name).join(SchoolStudent, (
+                   SchoolStudent.first_name, SchoolStudent.middle_name,SchoolStudent.sex).join(SchoolStudent, (
                     SchoolStudent.id == SchoolStudentEnrollment.student_id) & (
                     SchoolStudent.school_id == school_id)).where(
                 SchoolStudentEnrollment.school_id == school_id, SchoolStudentEnrollment.school_class_id.in_(ids),
-                SchoolStudentEnrollment.is_active.is_(True), SchoolStudent.is_active.is_(True)))).all())
-        roster = [(cid,CurriculumStudent(sid,last,first,middle)) for cid,sid,last,first,middle in roster]
+                SchoolStudentEnrollment.is_active.is_(True), SchoolStudent.is_active.is_(True),~at_home(school_id,SchoolStudent.id,SchoolStudentEnrollment.school_class_id)))).all())
+        roster = [(cid,CurriculumStudent(sid,last,first,middle,sex)) for cid,sid,last,first,middle,sex in roster]
         assignments = list((await db.execute(
             select(SchoolClassSubjectTeacher).where(SchoolClassSubjectTeacher.school_id == school_id,
                                                     SchoolClassSubjectTeacher.school_class_id.in_(ids),

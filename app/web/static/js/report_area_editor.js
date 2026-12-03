@@ -62,7 +62,7 @@
     if(!e.data.enabled){update(root,e,false);return;}
     const advanced=el('details');advanced.append(el('summary',t('Дополнительно: добавить область вручную','Қосымша: ауқымды қолмен қосу')));e.host.append(advanced);
     const tools=el('div');tools.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';
-    const profile=el('select');profile.style.cssText='max-width:320px;min-height:38px';profile.setAttribute('aria-label',t('Методический профиль','Әдістемелік бейін'));
+    const profile=el('select');profile.style.cssText='max-width:320px;min-height:38px';profile.setAttribute('aria-label',t('МО школы','Мектеп ӘБ'));
     const any=el('option',t('Все предметы параметров','Параметрлердегі барлық пәндер'));any.value='';profile.append(any);
     (catalog.method_profiles||[]).forEach(p=>{const o=el('option',p.name||p.code);o.value=String(p.id);profile.append(o);});Array.from(profile.options).forEach(o=>{o.selected=o.value===e.profile;});
     profile.addEventListener('change',()=>{e.profile=profile.value;});tools.append(profile);

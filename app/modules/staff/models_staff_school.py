@@ -24,6 +24,7 @@ class SchoolStaffMember(Base):
     __table_args__ = (
         # ИИН обычно уникален по стране, но можно сделать уникальность в рамках школы:
         UniqueConstraint("school_id", "iin", name="uq_staff_school_iin"),
+        UniqueConstraint("id", "school_id", name="uq_staff_member_id_school"),
         Index("ix_staff_school_id", "school_id"),
         Index("ix_staff_iin", "iin"),
     )

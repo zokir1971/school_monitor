@@ -316,3 +316,36 @@
   .page.schools-page .schools-search-field { grid-column: span 3; }
   .page.schools-page .filters .toolbar-actions { justify-content: flex-end; }
 }
+
+.school-classification h2{font-size:18px;margin:0 0 10px}.school-profile-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:14px 0}.school-profile-grid label{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.school-profile-grid select,.school-profile-grid input[type=number]{box-sizing:border-box;max-width:100%;padding:8px;border:1px solid #c8d5e6;border-radius:6px}.school-profile-preview{margin-top:16px;padding-top:12px;border-top:1px solid #dce3ee}.school-profile-cell small{display:block;margin:4px 0;color:#62738a}.school-profile-cell label{display:flex;align-items:center;gap:5px;font-size:11px}.school-classification{scroll-margin-top:90px}.school-classification .row-actions{flex-wrap:wrap}.school-profile-preview table{width:100%}
+
+/* 367: use the available viewport width; keep long classification labels readable. */
+.page.schools-page{width:100%;max-width:1800px;box-sizing:border-box;padding:24px 8px 40px}
+.page.schools-page .school-classification{padding:20px}
+.page.schools-page .school-profile-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px 18px;align-items:end}
+.page.schools-page .school-profile-grid>label{display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:7px;min-width:0;font-size:13px;line-height:1.4}
+.school-profile-year{grid-column:span 2}
+.page.schools-page .school-profile-grid>.school-profile-scope{grid-column:span 5;flex-direction:row;align-items:center;gap:9px;align-self:center;cursor:pointer}
+.school-profile-scope input[type=radio]{flex:0 0 auto;margin:0}
+.school-profile-scope span{min-width:0}
+.school-profile-kind,.school-profile-locality{grid-column:span 3}
+.school-profile-mode{grid-column:span 6}
+.page.schools-page .school-profile-grid select,.page.schools-page .school-profile-grid input[type=number]{width:100%;min-width:0;max-width:none;box-sizing:border-box;min-height:40px;font-size:13px}
+.page.schools-page .school-profile-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.page.schools-page .school-profile-actions .btn{margin:0;white-space:normal;text-align:center}
+.page.schools-page .table-wrap{overflow-x:auto;max-width:100%}
+.page.schools-page .schools-table .row-actions{display:flex;gap:8px;flex-wrap:wrap;min-width:180px}
+@media(max-width:1100px){
+ .page.schools-page .school-profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .page.schools-page .school-profile-grid>.school-profile-year{grid-column:span 1}
+ .page.schools-page .school-profile-grid>.school-profile-scope{grid-column:1/-1}
+ .school-profile-kind,.school-profile-locality{grid-column:span 1}
+ .school-profile-mode{grid-column:1/-1}
+}
+@media(max-width:560px){
+ .page.schools-page{padding-left:0;padding-right:0}
+ .page.schools-page .school-classification{padding:14px}
+ .page.schools-page .school-profile-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+ .page.schools-page .school-profile-grid>label{grid-column:1/-1}
+ .page.schools-page .school-profile-actions .btn{width:100%}
+}

@@ -34,3 +34,12 @@ from app.modules.assessment.models_diagnostic_preparation import DiagnosticPrepa
 from app.modules.users.models_recovery import AccessRecoveryGrant, AccessRecoveryAudit, AccessRecoveryLimit  # noqa: F401
 
 from app.modules.statistics.activity_tables import activity_days, activity_state  # noqa: F401
+
+from app.modules.education.models_study_plans import CurriculumVersion, CurriculumVersionLine, SchoolStudyPlan, SchoolStudyPlanLine  # noqa: F401
+from app.modules.education.models_curriculum_import import CurriculumImport  # noqa: F401
+
+from app.modules.schools.models_method_subjects import SchoolMethodSubject  # noqa: F401
+
+from app.modules.education.models_home_education import HomeEducation,HomeStudyPlan,HomeStudyPlanLine
+
+from app.modules.education.models_home_education import HomeTeacherAssignment

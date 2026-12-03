@@ -79,57 +79,15 @@ async def school_view(request, user, db, year, error=None, notice=None, posted_a
 
 
 @router.get('/planning/super/education/curriculum', name='super_curriculum_page')
-async def reference_page(request: Request, db: AsyncSession = Depends(get_db),
-                         user=Depends(require_roles(UserRole.SUPERUSER))):
-    context = await Service.reference_page(db)
-    return show(request, user, 'education/curriculum_reference.html',
-                dict(context, notice=request.query_params.get('notice')))
+async def reference_page(request:Request,user=Depends(require_roles(UserRole.SUPERUSER))):
+    return RedirectResponse(request.url_for('super_subject_reference_list'),303)
 
-
-@router.post('/planning/super/education/curriculum/save', name='super_curriculum_save')
-async def reference_save(request: Request, db: AsyncSession = Depends(get_db),
-                         user=Depends(require_roles(UserRole.SUPERUSER))):
-    form = await request.form()
-    check_csrf(request, form)
-    try:
-        action = form.get('action')
-        if action == 'profile':
-            await Service.save_profile(db, str(form.get('code', '')), str(form.get('name', '')))
-        elif action == 'delete_rule':
-            await Service.delete_rule(db, number(form, 'rule_id'))
-        elif action == 'deactivate':
-            await Service.deactivate_rule(db, number(form, 'rule_id'))
-        elif action == 'edit_rule':
-            if form.get('split_mode') not in ('whole', 'threshold'):
-                raise ValueError('Выберите режим деления.')
-            if number(form, 'grade_from') != number(form, 'grade_to'):
-                raise ValueError('Редактируется одна параллель; значения начала и конца должны совпадать.')
-            await Service.edit_rule(db, number(form, 'rule_id'), str(form.get('language', '')),
-                                    number(form, 'grade_from'), str(form.get('track', '')), number(form, 'subject_id'),
-                                    number(form, 'profile_id', 0) or None,
-                                    number(form, 'split_threshold') if form.get('split_mode') == 'threshold' else None,
-                                    form.get('is_active') == 'yes')
-        elif action == 'rule':
-            if form.get('split_mode') not in ('whole', 'threshold'):
-                raise ValueError('Выберите режим деления.')
-            await Service.save_rule_set(db, str(form.get('language', '')), number(form, 'grade_from'),
-                                        number(form, 'grade_to'), str(form.get('track', '')),
-                                        number(form, 'subject_id'),
-                                        number(form, 'profile_id', 0) or None,
-                                        split_threshold=number(form, 'split_threshold') if form.get(
-                                            'split_mode') == 'threshold' else None)
-        else:
-            raise ValueError('Неизвестное действие.')
-        await db.commit()
-    except (ValueError, IntegrityError) as exc:
-        await db.rollback()
-        await CurriculumRepo.refresh_actor(db, user)
-        error = str(exc) if isinstance(exc, ValueError) else 'Конфликт записи. Обновите страницу и повторите.'
-        context = await Service.reference_page(db)
-        return show(request, user, 'education/curriculum_reference.html', dict(context, error=error))
-    return RedirectResponse(request.url_for('super_curriculum_page').include_query_params(
-        notice='Сохранено. Для существующих классов выполните обновление предметов.'), 303)
-
+@router.post('/planning/super/education/curriculum/save',name='super_curriculum_save')
+async def reference_save(request:Request,user=Depends(require_roles(UserRole.SUPERUSER))):
+    form=await request.form(max_fields=100,max_files=0);check_csrf(request,form)
+    from app.modules.schools.school_mo_i18n import translator
+    from app.core.i18n import resolve_language
+    raise HTTPException(410,translator(resolve_language(request,user))('legacy_locked'))
 
 @router.get('/education/class-subjects', name='school_class_subjects_page')
 async def school_page(request: Request, academic_year_start: int | None = None, db: AsyncSession = Depends(get_db),
@@ -141,7 +99,7 @@ async def school_page(request: Request, academic_year_start: int | None = None, 
 @router.post('/education/class-subjects/update', name='school_class_subjects_update')
 async def school_update(request: Request, db: AsyncSession = Depends(get_db),
                         user=Depends(require_roles(UserRole.SCHOOL_ADMIN))):
-    form = await request.form()
+    form = await request.form(max_fields=5000,max_files=0)
     check_csrf(request, form)
     sid = school_id(user)
     year = current_year()
@@ -155,10 +113,41 @@ async def school_update(request: Request, db: AsyncSession = Depends(get_db),
             result = c
         elif action == 'sync':
             result = await Service.sync(db, sid, year)
-        elif action == 'assign_class':
+        elif action == 'student_sex':
+            from app.modules.education.services.gender_group_service import save
             posted_class_id=number(form,'class_id')
             selections={}
             for key,value in form.multi_items():
+                if not key.startswith('sex_'):continue
+                match=re.fullmatch(r'sex_([1-9][0-9]*)',key)
+                if not match or int(match[1])in selections:raise ValueError('Некорректные данные учеников.')
+                selections[int(match[1])]=str(value)
+            result=await save(db,sid,year,posted_class_id,selections,str(form.get('roster_version')or''))
+        elif action == 'manual_members':
+            from app.modules.education.services.manual_group_service import save
+            chosen_offer=await CurriculumRepo.offer(db,sid,number(form,'offer_id'))
+            posted_class_id=chosen_offer.school_class_id if chosen_offer else None
+            selected={}
+            for key,value in form.multi_items():
+                if not key.startswith('member_'):continue
+                match=re.fullmatch(r'member_([1-9][0-9]*)',key)
+                if not match or int(match[1])in selected:raise ValueError('Некорректный состав групп.')
+                selected[int(match[1])]=int(value)if str(value).isdigit()else 0
+            result=await save(db,sid,year,number(form,'offer_id'),number(form,'group_count'),selected,str(form.get('membership_version')or''))
+        elif action == 'assign_class':
+            posted_class_id=number(form,'class_id')
+            selections={}
+            course_selections={}
+            for key,value in form.multi_items():
+                if key.startswith('course_teacher_'):
+                    match=re.fullmatch(r'course_teacher_([1-9][0-9]*)(?:_([1-9][0-9]*))?',key)
+                    if not match:raise ValueError('Некорректное поле назначения.')
+                    root_id=(int(match[1]),int(match[2]or 0))
+                    if root_id in course_selections:raise ValueError('Повторяющееся поле назначения.')
+                    posted_assignments[key]=str(value)
+                    try:course_selections[root_id]=int(value)if str(value).strip()else None
+                    except (ValueError,TypeError):raise ValueError('Проверьте выбранного учителя.')
+                    continue
                 if not key.startswith('teacher_'):continue
                 match=re.fullmatch(r'teacher_([1-9][0-9]*)_(0|[1-9][0-9]*)',key)
                 if not match:raise ValueError('Некорректное поле назначения.')
@@ -167,7 +156,7 @@ async def school_update(request: Request, db: AsyncSession = Depends(get_db),
                 posted_assignments[key]=str(value)
                 try:selections[slot]=int(value) if str(value).strip() else None
                 except (ValueError,TypeError):raise ValueError('Проверьте выбранного учителя.')
-            result=await Service.assign_class(db,sid,year,posted_class_id,selections,str(form.get('assignment_version') or ''))
+            result=await Service.assign_class(db,sid,year,posted_class_id,selections,str(form.get('assignment_version') or ''),course_selections)
         elif action == 'assign':
             await Service.assign(db, sid, number(form, 'offer_id'), number(form, 'subgroup_id', 0) or None,
                                  number(form, 'staff_id'))
@@ -178,7 +167,7 @@ async def school_update(request: Request, db: AsyncSession = Depends(get_db),
         notice = 'Сохранено.'
         if result['warnings']:
             notice += ' ' + ' '.join(result['warnings'])
-        return await school_view(request, user, db, year, notice=notice)
+        return await school_view(request, user, db, year, notice=notice,posted_class_id=posted_class_id)
     except (ValueError, IntegrityError) as exc:
         await db.rollback()
         await CurriculumRepo.refresh_actor(db, user)

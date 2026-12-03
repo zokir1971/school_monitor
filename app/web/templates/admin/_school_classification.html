@@ -1,0 +1,26 @@
+<section class="toolbar-card school-classification" id="school-classification">
+<h2>{{ profile_tr('title') }}</h2><p>{{ profile_tr('help') }}</p>
+{% if profile_feedback %}<p class="alert" role="status">{{ profile_feedback }}</p>{% endif %}
+{% if selected_region_id and selected_district_id %}
+<form method="post" id="school-profile-form" action="{{ request.url_for('school_classification_update') }}#school-classification">
+<input type="hidden" name="csrf" value="{{ profile_csrf }}"><input type="hidden" name="region_id" value="{{ selected_region_id }}"><input type="hidden" name="district_id" value="{{ selected_district_id }}">
+{% for field,value in [('settlement',selected_settlement or ''),('q',q or ''),('governance_level',selected_governance_level)] %}<input type="hidden" name="{{ field }}" value="{{ value }}">{% endfor %}
+<div class="school-profile-grid">
+<label class="school-profile-year">{{ profile_tr('year') }}<input type="number" name="classification_year" min="2000" max="2100" value="{{ classification_year }}" required></label>
+<label class="school-profile-scope"><input type="radio" name="scope" value="district" {% if profile_form.get('scope','district')=='district' %}checked{% endif %}><span>{{ profile_tr('district') }}</span></label>
+<label class="school-profile-scope"><input type="radio" name="scope" value="selected" {% if profile_form.get('scope')=='selected' %}checked{% endif %}><span>{{ profile_tr('selected') }}</span></label>
+<label class="school-profile-kind">{{ profile_tr('kind') }}<select name="school_kind"><option value="">{{ profile_tr('keep') }}</option>{% for value in profile_kinds %}<option value="{{ value }}" {% if profile_form.get('school_kind')==value %}selected{% endif %}>{{ profile_tr(value) }}</option>{% endfor %}</select></label>
+<label class="school-profile-locality">{{ profile_tr('locality') }}<select name="locality"><option value="">{{ profile_tr('keep') }}</option>{% for value in ['urban','rural'] %}<option value="{{ value }}" {% if profile_form.get('locality')==value %}selected{% endif %}>{{ profile_tr(value) }}</option>{% endfor %}</select></label>
+<label class="school-profile-mode">{{ profile_tr('write_mode') }}<select name="write_mode"><option value="missing" {% if profile_form.get('write_mode','missing')=='missing' %}selected{% endif %}>{{ profile_tr('missing') }}</option><option value="replace" {% if profile_form.get('write_mode')=='replace' %}selected{% endif %}>{{ profile_tr('replace') }}</option></select></label>
+</div><div class="row-actions school-profile-actions"><button type="submit" name="action" value="preview" class="btn btn--primary">{{ profile_tr('preview') }}</button><button type="button" class="btn btn--secondary" data-profile-select="all">{{ profile_tr('mark_page') }}</button><button type="button" class="btn btn--secondary" data-profile-select="none">{{ profile_tr('unmark') }}</button></div>
+</form>
+{% if profile_preview %}<div class="school-profile-preview" role="status"><h3>{{ profile_tr('preview') }} · {{ profile_preview.year }}–{{ profile_preview.year+1 }}</h3>
+<p>{{ profile_tr('district') if profile_form.get('scope')=='district' else profile_tr('selected') }} · {{ profile_tr('replace') if profile_form.get('write_mode')=='replace' else profile_tr('missing') }}</p>
+<p>{{ profile_tr('selected_count') }}: <strong>{{ profile_preview.selected }}</strong> · {{ profile_tr('changed') }}: <strong>{{ profile_preview.changed }}</strong> · {{ profile_tr('skipped') }}: {{ profile_preview.skipped }}</p>
+<div class="table-wrap"><table><thead><tr><th>ID · {{ _('Название школы') }}</th><th>{{ profile_tr('before') }}</th><th>{{ profile_tr('after') }}</th></tr></thead><tbody>{% for row in profile_preview.changes[:50] %}<tr><td>#{{ row.id }} · {{ row.name }}</td><td>{{ profile_tr(row.before_kind) }} · {{ profile_tr(row.before_locality) }}</td><td>{{ profile_tr(row.school_kind) }} · {{ profile_tr(row.locality) }}</td></tr>{% endfor %}</tbody></table></div>{% if profile_preview.changed>50 %}<p>{{ profile_tr('preview_limit') }}</p>{% endif %}
+{% if profile_preview.changed %}<form method="post" action="{{ request.url_for('school_classification_update') }}#school-classification"><input type="hidden" name="csrf" value="{{ profile_csrf }}"><input type="hidden" name="action" value="apply"><input type="hidden" name="fingerprint" value="{{ profile_preview.fingerprint }}">
+{% for key in ['region_id','district_id','classification_year','scope','school_kind','locality','write_mode','settlement','q','governance_level'] %}<input type="hidden" name="{{ key }}" value="{{ profile_form.get(key,'') }}">{% endfor %}
+{% for value in profile_form.getlist('profile_ids') %}<input type="hidden" name="profile_ids" value="{{ value }}">{% endfor %}
+<label><input type="checkbox" name="confirmed" value="yes" required>{{ profile_tr('confirm') }}</label><button type="submit" class="btn btn--primary">{{ profile_tr('apply') }}</button></form>{% endif %}</div>{% endif %}
+{% else %}<p>{{ profile_tr('district_required') }}</p>{% endif %}
+</section>

@@ -27,6 +27,7 @@ async def authorize(db, identity, lock=False):
     if await repo.authorized_session(db,sid,lock) is None:raise AttemptError('access',401)
     person=await repo.identity_person(db,identity,lock)
     if person is None:raise AttemptError('access',401)
+    if not await repo.pupil_feature_allowed(db,person.id):raise AttemptError('access',401)
     return person
 
 

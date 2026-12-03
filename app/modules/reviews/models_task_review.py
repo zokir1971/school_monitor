@@ -38,6 +38,7 @@ class SchoolMethodAssociation(Base):
     __tablename__ = "school_method_associations"
 
     __table_args__ = (
+        UniqueConstraint("id","school_id",name="uq_school_mo_id_school"),
         UniqueConstraint(
             "school_id",
             "name",

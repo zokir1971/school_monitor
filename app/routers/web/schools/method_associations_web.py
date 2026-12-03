@@ -1,188 +1,50 @@
-# app/routers/web/schools/method_associations_web.py
-
-from dataclasses import asdict
-from typing import cast
-
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+"""School administrators own method associations and their subject composition."""
+from fastapi import APIRouter,Depends,Request,HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
-
+from starlette.responses import RedirectResponse
 from app.db.session import get_db
-from app.modules.schools.method_association_service import (
-    SchoolMethodAssociationService,
-    MethodAssociationSettingsConflict,
-    MethodAssociationDataConflict,
-)
-from app.modules.users.deps import require_school_admin_scope
-from app.modules.users.models import User
-from app.routers.web.helpers.render import render, render_error, _normalize_user
+from app.modules.users.deps import require_roles
+from app.modules.users.enums import UserRole
 from app.routers.web.web_common import templates
+from app.routers.web.helpers.render import render,_normalize_user
+from app.core.i18n import resolve_language
+from app.modules.schools.school_mo_service import page,save,SchoolMOError
+from app.modules.schools.school_mo_i18n import translator
+from app.routers.web.education.class_curriculum_web import check_csrf,COOKIE
+import secrets
 
-router = APIRouter(
-    prefix="/school-admin",
-    tags=["School method associations"],
-)
+router=APIRouter(prefix='/school-admin',tags=['School method associations'])
 
-ERROR_MESSAGES = {
-    "school_not_found": (
-        "Не удалось определить школу текущего пользователя."
-    ),
-    "invalid_codes": (
-        "Передан недопустимый список методических объединений."
-    ),
-}
+def scope(user):
+    if not user.school_id:raise HTTPException(403)
+    return user.school_id
 
+async def show(request,db,user,error=None):
+    sid=scope(user);tr=translator(resolve_language(request,user));data=await page(db,sid)
+    token=request.cookies.get(COOKIE,'')
+    if len(token)!=64:token=secrets.token_hex(32)
+    response=render(templates,request,'school_admin/method_associations.html',dict(user=_normalize_user(user),mo_tr=tr,school_id=sid,csrf=token,**data,error=error,success=request.query_params.get('success')=='1'))
+    response.set_cookie(COOKIE,token,httponly=True,samesite='lax',secure=request.url.scheme=='https',max_age=86400,path='/')
+    response.headers['Cache-Control']='no-store';return response
 
-def get_error_message(request: Request) -> str | None:
-    """
-    Преобразует код ошибки из query-параметра
-    в понятное сообщение.
-    """
+@router.get('/method-associations',name='school_method_association_settings_page')
+async def school_page(request:Request,db:AsyncSession=Depends(get_db),user=Depends(require_roles(UserRole.SCHOOL_ADMIN))):return await show(request,db,user)
 
-    error_code = request.query_params.get("error")
-
-    if not error_code:
-        return None
-
-    return ERROR_MESSAGES.get(
-        error_code,
-        "Не удалось выполнить операцию.",
-    )
-
-
-@router.get(
-    "/method-associations",
-    name="school_method_association_settings_page",
-    response_class=HTMLResponse,
-)
-async def school_method_association_settings_page(
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        user: User = Depends(require_school_admin_scope),
-):
-    """
-    Страница настройки методических объединений школы.
-    """
-
-    school_id = cast(
-        int | None,
-        getattr(user, "school_id", None),
-    )
-
-    if school_id is None:
-        return render_error(
-            templates,
-            request,
-            "school_admin/method_associations.html",
-            {
-                "user": user,
-                "school_id": None,
-                "options": [],
-                "success": False,
-            },
-            error=(
-                "Не удалось определить школу "
-                "текущего пользователя."
-            ),
-            status_code=400,
-        )
-
-    page_data = (
-        await SchoolMethodAssociationService.get_settings_page_data(
-            db,
-            school_id=school_id,
-        )
-    )
-
-    return render(
-        templates,
-        request,
-        "school_admin/method_associations.html",
-        {
-            "user": user,
-            **asdict(page_data),
-            "error": get_error_message(request),
-            "success": (
-                    request.query_params.get("success") == "1"
-            ),
-        },
-    )
-
-
-@router.post(
-    "/method-associations",
-    name="school_method_association_settings_save",
-)
-async def school_method_association_settings_save(
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_school_admin_scope),
-):
-    """
-    Сохраняет выбранные методические объединения школы.
-    """
-
-    school_id = cast(
-        int | None,
-        getattr(user, "school_id", None),
-    )
-
-    redirect_url = request.url_for(
-        "school_method_association_settings_page"
-    )
-
-    if school_id is None:
-        return RedirectResponse(
-            url=f"{redirect_url}?error=school_not_found",
-            status_code=303,
-        )
-
-    form = await request.form()
-
-    selected_codes = [
-        str(code)
-        for code in form.getlist("selected_codes")
-    ]
-
-    version_value = form.get("settings_version")
-    settings_version = version_value if isinstance(version_value, str) else ""
-    form_user = _normalize_user(user)
+@router.post('/method-associations',name='school_method_association_settings_save')
+async def school_save(request:Request,db:AsyncSession=Depends(get_db),user=Depends(require_roles(UserRole.SCHOOL_ADMIN))):
+    from types import SimpleNamespace
+    actor=SimpleNamespace(**_normalize_user(user));sid=scope(user);uid=user.id
+    form=await request.form(max_fields=3000,max_files=0);check_csrf(request,form)
+    tr=translator(resolve_language(request,user))
     try:
-        await SchoolMethodAssociationService.update_settings(
-            db,
-            school_id=school_id,
-            selected_codes=selected_codes,
-            expected_version=settings_version,
-        )
-
-    except (MethodAssociationSettingsConflict, IntegrityError) as exc:
-        await db.rollback()
-        page_data = await SchoolMethodAssociationService.get_settings_page_data(db, school_id=school_id)
-        return render_error(
-            templates, request, "school_admin/method_associations.html",
-            {"user": form_user, **asdict(page_data), "success": False},
-            error=(
-                "Сохранённые методические объединения содержат конфликтующие записи. Обратитесь к администратору."
-                if isinstance(exc, (MethodAssociationDataConflict, IntegrityError)) else
-                "Настройки изменились в другой вкладке. Показан текущий выбор. Проверьте его перед сохранением."
-            ),
-            status_code=409,
-        )
-
-    except ValueError:
-        await db.rollback()
-
-        return RedirectResponse(
-            url=f"{redirect_url}?error=invalid_codes",
-            status_code=303,
-        )
-
-    except Exception:
-        await db.rollback()
-        raise
-
-    return RedirectResponse(
-        url=f"{redirect_url}?success=1",
-        status_code=303,
-    )
+        if any(len(form.getlist(k))!=1 for k in form if k!='subject_ids'):raise SchoolMOError('invalid')
+        ids=[int(v)for v in form.getlist('subject_ids')]
+        aid=int(form.get('association_id')or'0')or None
+        if any(n<=0 for n in ids):raise SchoolMOError('invalid')
+        await save(db,sid,uid,str(form.get('action')),aid,str(form.get('name')or''),form.get('is_active')=='yes',ids,str(form.get('version')or''))
+        await db.commit()
+    except (ValueError,IntegrityError)as exc:
+        await db.rollback();message=tr(str(exc)if isinstance(exc,SchoolMOError)else'stale'if isinstance(exc,IntegrityError)else'invalid')
+        return await show(request,db,actor,error=message)
+    return RedirectResponse(str(request.url_for('school_method_association_settings_page'))+'?success=1',303)

@@ -26,6 +26,7 @@ def parse_nobd(raw: bytes):
     required = ['ИИН', 'Фамилия', 'Имя', 'Параллель [207]', 'Литера [6668]']
     if not reader.fieldnames or any(k not in reader.fieldnames for k in required):
         raise ValueError('Не найдены обязательные колонки выгрузки НОБД (разделитель — табуляция).')
+    sex_keys=[k for k in reader.fieldnames if re.fullmatch(r'(пол|жынысы|жыныс|sex|gender)(?:\s*\[[^]]+\])?',k.strip(),re.IGNORECASE)]
     rows, errors, groups, seen = [], [], {}, set()
     skipped = 0
     organizations = set()
@@ -72,6 +73,10 @@ def parse_nobd(raw: bytes):
                         birth = datetime.strptime(birth, '%Y-%m-%d').date().isoformat()
                     except ValueError as exc:
                         raise ValueError('некорректная дата рождения') from exc
+            from app.modules.education.helpers.student_sex import parse_sex
+            values={parse_sex(r.get(k,''))for k in sex_keys if r.get(k,'')}
+            if len(values)>1:raise ValueError('противоречивые колонки пола')
+            sex=next(iter(values),None)
             key = f'{grade}:{letter}'
             group = groups.setdefault(key,
                                       {'key': key, 'grade': grade, 'letter': letter, 'count': 0, 'languages': set()})
@@ -81,7 +86,7 @@ def parse_nobd(raw: bytes):
             if org:
                 organizations.add(org)
             rows.append(dict(iin=iin, last_name=r['Фамилия'], first_name=r['Имя'], middle_name=middle or None,
-                             birth_date=birth or None, key=key))
+                             birth_date=birth or None, sex=sex, key=key))
         except ValueError as exc:
             errors.append(f'Строка {line}: {exc}.')
     if not rows and not errors:

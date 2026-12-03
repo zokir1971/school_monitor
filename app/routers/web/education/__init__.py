@@ -17,3 +17,9 @@ router.include_router(nobd_import_router)
 
 from .class_curriculum_web import router as class_curriculum_router
 router.include_router(class_curriculum_router)
+
+from .study_plan_web import router as study_plan_router
+router.include_router(study_plan_router)
+
+from .curriculum_package_web import router as curriculum_package_router
+router.include_router(curriculum_package_router)

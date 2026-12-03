@@ -2,20 +2,52 @@
 from functools import lru_cache
 from pathlib import Path
 from pydantic_settings import BaseSettings,SettingsConfigDict
+from pydantic import field_validator
 
 class FeatureSettings(BaseSettings):
     ASSESSMENT_ENABLED: bool = True
     SCHOOL_EDUCATION_ENABLED: bool = True
     RESTRICTED_MODULES_SUPERUSER_ONLY: bool = True
+    PILOT_SCHOOL_IDS: str = ''
+    REGION_ADMIN_MODULES_ENABLED: bool = False
+
+    @field_validator('PILOT_SCHOOL_IDS')
+    @classmethod
+    def validate_pilot_ids(cls,value):
+        ids=[]
+        if not value.strip():return ''
+        for part in value.split(','):
+            part=part.strip()
+            if not part.isascii() or not part.isdigit() or not 1<=int(part)<=2147483647:
+                raise ValueError('PILOT_SCHOOL_IDS must contain positive school IDs separated by commas')
+            ids.append(int(part))
+        return ','.join(str(i)for i in sorted(set(ids)))
     model_config = SettingsConfigDict(env_file=str(Path(__file__).resolve().parents[2]/'.env.features'),
                                      env_file_encoding='utf-8-sig',extra='ignore',case_sensitive=False)
 
 @lru_cache(maxsize=1)
 def get_features():return FeatureSettings()
 
+def pilot_school_ids():
+    value=getattr(get_features(),'PILOT_SCHOOL_IDS','')
+    return frozenset(int(i)for i in value.split(',')if i.strip())
+
+def _field(user,key,default=None):
+    return user.get(key,default) if isinstance(user,dict) else getattr(user,key,default)
+
 def restricted_modules_allowed(user=None):
-    role=user.get('role') if isinstance(user,dict) else getattr(user,'role',None)
-    return not get_features().RESTRICTED_MODULES_SUPERUSER_ONLY or getattr(role,'value',role)=='superuser'
+    if not get_features().RESTRICTED_MODULES_SUPERUSER_ONLY:return True
+    role=_field(user,'role');role=getattr(role,'value',role)
+    if role=='superuser':return True
+    if _field(user,'is_active',True) is False:return False
+    if role=='region_admin' and getattr(get_features(),'REGION_ADMIN_MODULES_ENABLED',False):return True
+    return role in {'school_admin','school_staff','teacher'} and _field(user,'school_id') in pilot_school_ids()
+
+def portal_school_allowed(school_id):
+    return assessment_enabled() and (not get_features().RESTRICTED_MODULES_SUPERUSER_ONLY or school_id in pilot_school_ids())
+
+def portal_entry_enabled():
+    return assessment_enabled() and (not get_features().RESTRICTED_MODULES_SUPERUSER_ONLY or bool(pilot_school_ids()))
 
 def assessment_enabled():return get_features().ASSESSMENT_ENABLED
 

@@ -3,7 +3,6 @@
 {% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', path='css/education/subject_reference.css') }}">{% endblock %}
 {% block content %}
 <div class="subject-reference">
-  <p><a class="sr-back" href="/planning/super/education/curriculum" data-sm-action="nav">{{ _('Пәндер жиынтығы және МО профильдері →') }}</a></p>
   <p><a class="sr-back" href="{{ url_for('super_subject_categories') }}" data-sm-action="nav">{{ _('Санаттар / Категории предметов →') }}</a></p>
   <header class="sr-heading"><div><h1>{{ _('Пәндер анықтамалығы') }}</h1><p>{{ _('Глобальный справочник предметов для всех школ') }}</p></div>
     <a class="sr-button" href="{{ url_for('super_subject_reference_create_page') }}" data-sm-action="primary">{{ _('+ Пән қосу / Добавить предмет') }}</a>

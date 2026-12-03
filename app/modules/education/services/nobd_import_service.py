@@ -47,6 +47,7 @@ class NobdImportService:
                 continue
             changed = not s.is_active or any(str(getattr(s, k) or '') != str(r[k] or '')
                                              for k in ['last_name', 'first_name', 'middle_name', 'birth_date'])
+            changed=changed or (r.get('sex') is not None and s.sex!=r['sex'])
             counters['updated_students' if changed else 'unchanged_students'] += 1
             e = em.get(s.id)
             target = cm.get(r['key'])
@@ -102,6 +103,7 @@ class NobdImportService:
             for k in ['last_name', 'first_name', 'middle_name']:
                 setattr(s, k, r[k])
             s.birth_date = date.fromisoformat(r['birth_date']) if r['birth_date'] else None
+            if r.get('sex') is not None:s.sex=r['sex']
             s.is_active = True
             s.last_imported_at = now
         SchoolStudentRepo.add_many(db, new_students)

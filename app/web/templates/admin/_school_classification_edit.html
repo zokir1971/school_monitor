@@ -1,0 +1,12 @@
+{% if editing and profile_tr is defined %}
+<section class="card" id="school-profile-edit" style="margin-top:18px;scroll-margin-top:90px">
+<h2>{{ profile_tr('single_title') }}</h2><p class="sub">{{ profile_tr('single_help') }}</p>
+{% if profile_notice %}<p role="status">{{ profile_tr(profile_notice) }}</p>{% endif %}
+<form method="get" action="{{ request.url_for('school_edit_page',school_id=school.id) }}#school-profile-edit"><input type="hidden" name="return_to" value="{{ school_return_to }}"><div class="grid"><label class="field">{{ profile_tr('year') }}<input type="number" name="classification_year" min="2000" max="2100" value="{{ classification_year }}" required></label><div class="actions"><button class="btn btn--secondary" type="submit">{{ profile_tr('show_year') }}</button></div></div></form>
+<form method="post" action="{{ request.url_for('school_classification_edit_save',school_id=school.id) }}">
+<input type="hidden" name="return_to" value="{{ school_return_to }}"><input type="hidden" name="csrf" value="{{ profile_csrf }}"><input type="hidden" name="classification_year" value="{{ classification_year }}"><input type="hidden" name="profile_version" value="{{ profile_version }}">
+<div class="grid" style="margin-top:14px"><label class="field">{{ profile_tr('kind') }}<select name="school_kind"><option value="">{{ profile_tr('keep') }}</option>{% for value in profile_kinds %}<option value="{{ value }}" {% if school_profile and school_profile.school_kind==value %}selected{% endif %}>{{ profile_tr(value) }}</option>{% endfor %}</select></label>
+<label class="field">{{ profile_tr('locality') }}<select name="locality"><option value="">{{ profile_tr('keep') }}</option>{% for value in ['urban','rural'] %}<option value="{{ value }}" {% if school_profile and school_profile.locality==value %}selected{% endif %}>{{ profile_tr(value) }}</option>{% endfor %}</select></label></div>
+<div class="actions"><button class="btn btn--primary" type="submit">{{ profile_tr('single_save') }}</button></div>
+</form></section>
+{% endif %}

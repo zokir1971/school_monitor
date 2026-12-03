@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ _('Сынып пәндері және кіші топтар') }}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', path='css/education/class_curriculum.css') }}?v=315">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', path='css/education/class_curriculum.css') }}?v=364">{% endblock %}
 {% macro teacher_form(offer, subgroup_id, assignment) %}
 {% set field='teacher_' ~ offer.id ~ '_' ~ (subgroup_id or 0) %}
 {% set chosen=posted_assignments.get(field,assignment.staff_member_id|string if assignment and assignment.staff_member_id else '') %}
@@ -11,14 +11,21 @@
 {% if lazy_teacher_choices %}<button type="button" class="curriculum-secondary" data-teacher-toggle aria-pressed="false" data-show-all="{{ 'Показать всех' if ui_language()=='ru' else 'Барлығын көрсету' }}" data-show-matching="{{ 'Только по предмету' if ui_language()=='ru' else 'Тек пән бойынша' }}">{{ 'Показать всех' if ui_language()=='ru' else 'Барлығын көрсету' }}</button><span class="curriculum-muted" data-teacher-hint aria-live="polite" data-empty="{{ 'Подходящие учителя не найдены. Проверьте предмет и специальность в карточке сотрудника.' if ui_language()=='ru' else 'Сәйкес мұғалімдер табылмады. Қызметкердің пәні мен мамандығын тексеріңіз.' }}"></span>{% endif %}
 </div>
 {% endmacro %}
+{% macro course_teacher_form(row,course) %}
+{% set field='course_teacher_' ~ course.id ~ (('_' ~ course.subgroup_id) if course.subgroup_id else '') %}{% set chosen=posted_assignments.get(field,course.assignment.staff_member_id|string if course.assignment else '') %}
+<div class="curriculum-inline" data-teacher-choice-row><select name="{{ field }}" aria-label="{{ _('Учитель') }} · {{ course.name }}" required data-class-teacher {% if lazy_teacher_choices %}data-curriculum-teacher data-subject-id="{{ row.offer.subject_id }}" data-show-all="1"{% endif %}><option value="">{{ _('Назначьте учителя') }}</option>
+{% if lazy_teacher_choices %}{% if chosen|int in teachers_by_id %}<option value="{{ chosen|int }}" selected>{{ teachers_by_id[chosen|int].full_name }}</option>{% endif %}{% else %}{% for t in teachers %}<option value="{{ t.id }}" {% if chosen==t.id|string %}selected{% endif %}>{{ t.full_name }}</option>{% endfor %}{% endif %}</select></div>
+{% endmacro %}
 {% block content %}
 <div class="curriculum-page" data-curriculum-year="{{ year }}" data-curriculum-school="{{ user.school_id }}" data-curriculum-user="{{ user.id }}"><header><h1>{{ _('Сынып пәндері және кіші топтар') }}</h1><p>{{ school_name }} · {{ year }}–{{ year + 1 }}</p></header>
+<p class="curriculum-notice">{{ gp_tr('grouping_title') }}: {% if school_grouping_profile %}{{ gp_tr(school_grouping_profile.locality) }} · {{ gp_tr(school_grouping_profile.school_kind) }}{% else %}{{ gp_tr('unknown') }}{% endif %}. {{ gp_tr('grouping_help') }}</p>
+<p><a href="{{ request.url_for('school_study_plans') }}?academic_year_start={{ year }}" data-sm-action="nav">{{ 'Рабочие учебные планы →' if ui_language()=='ru' else 'Жұмыс оқу жоспарлары →' }}</a></p>
 {% if error %}<div class="curriculum-notice curriculum-error" role="alert">{{ _(error) }}</div>{% endif %}
 {% if notice %}<div class="curriculum-notice" role="status">{{ _(notice) }}</div>{% endif %}
 <noscript><p class="curriculum-notice"><a href="{{ request.url_for('school_class_subjects_page').include_query_params(academic_year_start=year,teacher_choices='full') }}" data-sm-action="nav">{{ 'Открыть полные списки учителей без JavaScript' if ui_language()=='ru' else 'JavaScript қолданбай мұғалімдердің толық тізімін ашу' }}</a></p></noscript>
 <section><div class="curriculum-toolbar"><form method="get" action="{{ request.url_for('school_class_subjects_page') }}" class="curriculum-inline">{% if not lazy_teacher_choices %}<input type="hidden" name="teacher_choices" value="full">{% endif %}<label>{{ _('Учебный год') }}<input type="number" name="academic_year_start" min="2000" max="2100" value="{{ year }}" required></label><button class="curriculum-secondary" type="submit" data-sm-action="nav">{{ _('Показать') }}</button></form>
 <form method="post" action="{{ request.url_for('school_class_subjects_update') if lazy_teacher_choices else request.url_for('school_class_subjects_update').include_query_params(teacher_choices='full') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="sync"><input type="hidden" name="academic_year_start" value="{{ year }}"><button type="submit" data-sm-action="edit">{{ _('Обновить предметы и подгруппы') }}</button></form></div>
-<p>{{ _('Подгруппы формируются автоматически. При 20 учениках — 10+10, при 25 — 13+12.') }}</p></section>
+<p>{{ 'Деление определяется правилами ТУП и подтверждённым типом школы. Ручной состав необходимо подтвердить отдельно.' if ui_language()=='ru' else 'Бөлу ҮОЖ ережелері мен расталған мектеп түрімен анықталады. Қолмен құрылған құрамды бөлек растау қажет.' }}</p></section>
 <section class="curriculum-assignment-statistics" aria-label="{{ 'Статистика назначений' if ui_language()=='ru' else 'Тағайындау статистикасы' }}">
 <h2>{{ 'Статистика сохранённых назначений' if ui_language()=='ru' else 'Сақталған тағайындаулар статистикасы' }}</h2>
 <p>{{ 'Полностью назначены классы' if ui_language()=='ru' else 'Толық тағайындалған сыныптар' }}: <strong>{{ assignment_summary.complete_classes }} / {{ assignment_summary.total_classes }}</strong> · {{ 'Назначения' if ui_language()=='ru' else 'Тағайындаулар' }}: <strong>{{ assignment_summary.assigned }} / {{ assignment_summary.total }}</strong> · {{ 'Без учителя' if ui_language()=='ru' else 'Мұғалімсіз' }}: <strong>{{ assignment_summary.missing }}</strong></p>
@@ -35,9 +42,13 @@
     <strong>{{ block.school_class.name }}</strong>
     <span>{{ _(block.language_name) }}</span>
     {% if block.school_class.education_track == 'emn' %}<span class="curriculum-badge">{{ _('ЕМН / ЖМБ') }}</span>{% elif block.school_class.education_track == 'ogn' %}<span class="curriculum-badge">{{ _('ОГН / ҚГБ') }}</span>{% endif %}
-    <span class="curriculum-muted">{{ block.student_count }} {{ _('учеников ·') }} {{ block.subject_rows|length }} {{ _('предметов ·') }} {{ block.subgroup_count }} {{ _('подгрупп') }}</span>
+    <span class="curriculum-muted">{{ block.student_count }} {{ _('учеников ·') }} {{ block.display_subject_count }} {{ _('предметов ·') }} {{ block.subgroup_count }} {{ _('подгрупп') }}</span>
   </summary>
   <div class="curriculum-class-body">
+<details><summary>{{ gp_tr('sex_title') }}</summary><p class="curriculum-muted">{{ gp_tr('sex_help') }}</p>
+<form method="post" action="{{ request.url_for('school_class_subjects_update') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="student_sex"><input type="hidden" name="class_id" value="{{ block.school_class.id }}"><input type="hidden" name="academic_year_start" value="{{ year }}"><input type="hidden" name="roster_version" value="{{ block.sex_version }}">
+<div class="curriculum-manual-roster">{% for s in block.students %}<label>{{ s.full_name }}<select name="sex_{{ s.id }}"><option value="">{{ gp_tr('sex_unknown') }}</option><option value="male" {% if s.sex=='male' %}selected{% endif %}>{{ gp_tr('male') }}</option><option value="female" {% if s.sex=='female' %}selected{% endif %}>{{ gp_tr('female') }}</option></select></label>{% endfor %}</div><button type="submit">{{ gp_tr('sex_save') }}</button></form></details>
+
 <form method="post" action="{{ request.url_for('school_class_subjects_update') if lazy_teacher_choices else request.url_for('school_class_subjects_update').include_query_params(teacher_choices='full') }}" data-assignment-form data-class-assignment-form data-expected-assignment-count="{{ block.coverage.total }}" id="curriculum-class-assignment-{{ block.school_class.id }}" novalidate>
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="assign_class"><input type="hidden" name="academic_year_start" value="{{ year }}"><input type="hidden" name="class_id" value="{{ block.school_class.id }}"><input type="hidden" name="assignment_version" value="{{ block.assignment_version }}">
 <p class="curriculum-muted">{{ 'Сохранено назначений' if ui_language()=='ru' else 'Сақталған тағайындаулар' }}: {{ block.coverage.assigned }} / {{ block.coverage.total }}. {{ 'Выберите учителей по всем предметам и подгруппам, затем сохраните класс одной кнопкой.' if ui_language()=='ru' else 'Барлық пәндер мен кіші топтарға мұғалім таңдап, сыныпты бір түймемен сақтаңыз.' }}</p>
@@ -45,10 +56,17 @@
     <div class="curriculum-hint">{{ _('Язык класса ещё не сохранён в БД. Загрузите НОБД и подтвердите сохранение импорта.') }}
       <a href="{{ request.url_for('school_nobd_import_page') }}" data-sm-action="nav">{{ _('Открыть импорт НОБД →') }}</a></div>
   {% endif %}
-{% for row in block.subject_rows %}<article class="curriculum-subject-card"><div class="curriculum-subject-heading"><h3>{{ row.school_class.name }} · {% if row.subject %}{{ row.subject.name_kz }}{% else %}{{ _('Предмет №') }}{{ row.offer.subject_id }}{% endif %}</h3><span class="curriculum-badge">{{ _('2 подгруппы' if row.offer.split_enabled else 'Весь класс') }}</span></div>
-{% if row.profile %}<p class="curriculum-muted">{{ _('Профиль МО:') }} {{ row.profile.name }}</p>{% endif %}
-{% if row.offer.split_enabled %}<div class="curriculum-group-grid">{% for item in row.groups %}<div class="curriculum-group"><h4>{{ _('Подгруппа') }} {{ item.group.number }} <span class="curriculum-badge">{{ item.students|length }} {{ _('учеников') }}</span></h4>{{ teacher_form(row.offer,item.group.id,item.assignment) }}<details><summary>{{ _('Состав подгруппы') }}</summary><ol>{% for s in item.students %}<li>{{ s.full_name }}</li>{% else %}<li>{{ _('Нет учеников.') }}</li>{% endfor %}</ol></details></div>{% endfor %}</div>
-{% else %}{{ teacher_form(row.offer,None,row.assignment) }}{% endif %}</article>
+{% for row in block.subject_rows %}{% if not row.course_only or row.offer.partition_mode=='manual' %}<article class="curriculum-subject-card"><div class="curriculum-subject-heading"><h3>{{ row.school_class.name }} · {% if row.subject %}{{ row.subject.name_kz }}{% else %}{{ _('Предмет №') }}{{ row.offer.subject_id }}{% endif %}</h3><span class="curriculum-badge">{% if row.offer.split_enabled %}{{ row.offer.group_count }} {{ _('подгрупп') }}{% else %}{{ _('Весь класс') }}{% endif %}</span></div>
+{% if row.grouping_error %}<p class="curriculum-notice curriculum-error">{{ row.grouping_error }}</p>{% endif %}
+{% if row.grouping_basis %}<p class="curriculum-muted">{{ gp_tr('grouping_basis_label') }}: {{ row.grouping_basis }}</p>{% endif %}
+{% if row.offer.partition_mode=='manual' %}<details {% if not row.offer.manual_confirmed %}open{% endif %}><summary>{{ gp_tr('grouping_manual') }}</summary>
+<label>{{ gp_tr('grouping_count') }}<select name="group_count" form="manual-groups-{{ row.offer.id }}" data-manual-group-count>{% for n in range(row.offer.manual_group_min,row.offer.manual_group_limit+1) %}<option value="{{ n }}" {% if row.offer.group_count==n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+<div class="curriculum-manual-roster">{% for student in row.students %}<label>{{ student.full_name }}<select name="member_{{ student.id }}" form="manual-groups-{{ row.offer.id }}" required data-manual-group-member><option value="">—</option>{% for n in range(1,row.offer.manual_group_limit+1) %}<option value="{{ n }}" {% if row.manual_members.get(student.id)==n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% endfor %}</div>
+<button type="submit" form="manual-groups-{{ row.offer.id }}">{{ gp_tr('grouping_save_members') }}</button></details>{% endif %}
+{% if row.profile %}<p class="curriculum-muted">{{ 'МО школы:' if ui_language()=='ru' else 'Мектеп ӘБ:' }} {{ method_association_name(row.profile.name) }}</p>{% else %}<p class="curriculum-muted">{{ 'МО не назначено' if ui_language()=='ru' else 'ӘБ тағайындалмаған' }}</p>{% endif %}
+{% if row.offer.split_enabled %}<div class="curriculum-group-grid">{% for item in row.groups %}<div class="curriculum-group"><h4>{% if row.offer.partition_mode=='gender' %}{{ gp_tr('male' if item.group.number==1 else 'female') }}{% else %}{{ _('Подгруппа') }} {{ item.group.number }}{% endif %} <span class="curriculum-badge">{{ item.students|length }} {{ _('учеников') }}</span></h4>{% if not row.course_only %}{{ teacher_form(row.offer,item.group.id,item.assignment) }}{% endif %}<details><summary>{{ _('Состав подгруппы') }}</summary><ol>{% for s in item.students %}<li>{{ s.full_name }}</li>{% else %}<li>{{ _('Нет учеников.') }}</li>{% endfor %}</ol></details></div>{% endfor %}</div>
+{% else %}{% if not row.course_only %}{{ teacher_form(row.offer,None,row.assignment) }}{% endif %}{% endif %}</article>{% endif %}
+{% for course in row.courses %}<article class="curriculum-subject-card curriculum-course-card"><div class="curriculum-subject-heading"><h3>{{ row.school_class.name }} · {{ course.name }}</h3><span class="curriculum-badge">{% if course.subgroup_number %}{% if row.offer.partition_mode=='gender' %}{{ gp_tr('male' if course.subgroup_number==1 else 'female') }}{% else %}{{ _('Подгруппа') }} {{ course.subgroup_number }}{% endif %}{% else %}{{ _('Весь класс') }}{% endif %}</span></div><p class="curriculum-muted">{{ 'Вариативный курс' if ui_language()=='ru' else 'Вариативті курс' }} · {{ course.weekly }} {{ 'ч/нед.' if ui_language()=='ru' else 'сағ/апта' }} · {{ course.annual }} {{ 'ч/год' if ui_language()=='ru' else 'сағ/жыл' }}</p>{{ course_teacher_form(row,course) }}</article>{% endfor %}
 {% else %}<div class="curriculum-hint">{{ _('Предметы класса ещё не сформированы. После сохранения языка в НОБД и настройки типовых наборов нажмите «Обновить предметы и подгруппы».') }}</div>{% endfor %}
 {% if block.subject_rows %}
 {% if not block.configuration_ready %}<p class="curriculum-hint">{{ 'Сначала обновите предметы и подгруппы: состав подгрупп неполный.' if ui_language()=='ru' else 'Алдымен пәндер мен кіші топтарды жаңартыңыз: кіші топ құрамы толық емес.' }}</p>{% endif %}
@@ -59,11 +77,13 @@
   </div>
 </details>
 {% else %}<div class="curriculum-hint">{{ _('Нет активных классов за выбранный учебный год.') }}</div>{% endfor %}
+{% for row in rows if row.offer.partition_mode=='manual' %}<form id="manual-groups-{{ row.offer.id }}" method="post" action="{{ request.url_for('school_class_subjects_update') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="manual_members"><input type="hidden" name="academic_year_start" value="{{ year }}"><input type="hidden" name="offer_id" value="{{ row.offer.id }}"><input type="hidden" name="membership_version" value="{{ row.membership_version }}"></form>{% endfor %}
 </section></div>
 {% endblock %}
 
 {% block extra_js %}{{ super() }}
 <script defer src="{{ url_for('static',path='js/education/curriculum_assignment_position.js') }}?v=253"></script>
-<script defer src="{{ url_for('static',path='js/education/curriculum_class_assignment.js') }}?v=315"></script>
-{% if lazy_teacher_choices %}<script type="application/json" id="curriculum-teacher-choices">{{ teacher_choices|tojson }}</script><script defer src="{{ url_for('static',path='js/education/curriculum_teacher_choices.js') }}?v=315"></script>{% endif %}
+<script defer src="{{ url_for('static',path='js/education/curriculum_class_assignment.js') }}?v=364"></script>
+<script defer src="{{ url_for('static',path='js/education/curriculum_manual_groups.js') }}?v=364"></script>
+{% if lazy_teacher_choices %}<script type="application/json" id="curriculum-teacher-choices">{{ teacher_choices|tojson }}</script><script defer src="{{ url_for('static',path='js/education/curriculum_teacher_choices.js') }}?v=364"></script>{% endif %}
 {% endblock %}

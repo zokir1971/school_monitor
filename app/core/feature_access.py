@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends,Request
 from fastapi.responses import HTMLResponse,JSONResponse
 from jinja2 import pass_context
-from app.core.feature_flags import assessment_enabled,school_education_enabled,report_enabled,restricted_modules_allowed,get_features
+from app.core.feature_flags import assessment_enabled,school_education_enabled,report_enabled,restricted_modules_allowed,get_features,portal_entry_enabled
 
 class FeatureUnavailable(Exception):
     def __init__(self,feature='assessment',user=None):self.feature=feature;self.user=user
@@ -51,7 +51,7 @@ async def unavailable_response(request:Request,exc:FeatureUnavailable):
 class PortalFeatureGate:
     def __init__(self,app):self.app=app
     async def __call__(self,scope,receive,send):
-        if scope['type']=='http' and (get_features().RESTRICTED_MODULES_SUPERUSER_ONLY or not assessment_enabled()):
+        if scope['type']=='http' and not portal_entry_enabled():
             response=await unavailable_response(Request(scope),FeatureUnavailable())
             await response(scope,receive,send)
         else:await self.app(scope,receive,send)

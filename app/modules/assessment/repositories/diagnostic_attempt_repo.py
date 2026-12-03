@@ -23,6 +23,14 @@ async def identity_person(db,identity,lock=False):
 
 async def expire(db,at,participant_id=None,session_id=None):
     q=update(Attempt).where(Attempt.status=='active',Attempt.deadline_at<=at)
+    if participant_id is None and session_id is None:
+        from app.core.feature_flags import get_features,pilot_school_ids
+        if get_features().RESTRICTED_MODULES_SUPERUSER_ONLY:
+            from app.modules.education.models import SchoolClass,SchoolStudent
+            permitted=select(Person.id).join(SchoolClass,SchoolClass.id==Person.school_class_id).join(
+                SchoolStudent,(SchoolStudent.id==Person.student_id)&(SchoolStudent.school_id==SchoolClass.school_id)
+            ).where(SchoolClass.school_id.in_(sorted(pilot_school_ids())))
+            q=q.where(Attempt.participant_id.in_(permitted))
     if participant_id is not None:q=q.where(Attempt.participant_id==participant_id)
     if session_id is not None:q=q.where(Attempt.participant_id.in_(select(Person.id).where(Person.session_id==session_id)))
     await db.execute(q.values(status='expired',submitted_at=Attempt.deadline_at,version=Attempt.version+1).execution_options(synchronize_session=False))
@@ -52,3 +60,19 @@ async def login_person(db,access_hash):
 
 async def subject_info(db,subject_id):
     return (await db.execute(select(Subject.id,Subject.source_plan_id,Subject.name_ru,Subject.name_kk,Subject.assessment_context).where(Subject.id==subject_id))).one()
+
+
+async def participant_school_id(db,person_id):
+    """Resolve the school's ID from persisted pupil/class links, never a client parameter."""
+    from app.modules.education.models import SchoolClass,SchoolStudent
+    return await db.scalar(select(SchoolClass.school_id).select_from(Person)
+        .join(SchoolClass,SchoolClass.id==Person.school_class_id)
+        .join(SchoolStudent,(SchoolStudent.id==Person.student_id)&(SchoolStudent.school_id==SchoolClass.school_id))
+        .where(Person.id==person_id))
+
+async def pupil_feature_allowed(db,person_id):
+    from app.core.feature_flags import get_features,assessment_enabled,portal_school_allowed
+    if not assessment_enabled():return False
+    if not get_features().RESTRICTED_MODULES_SUPERUSER_ONLY:return True
+    school_id=await participant_school_id(db,person_id)
+    return school_id is not None and portal_school_allowed(school_id)

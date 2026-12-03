@@ -338,6 +338,7 @@ class SchoolStudent(Base):
     __tablename__ = "school_students"
 
     __table_args__ = (
+        CheckConstraint("sex IS NULL OR sex IN ('male','female')",name='ck_school_student_sex'),
         # Нужен как целевой уникальный ключ для составных FK.
         UniqueConstraint(
             "id",
@@ -383,6 +384,8 @@ class SchoolStudent(Base):
             "external_id",
         ),
     )
+
+    sex: Mapped[str | None] = mapped_column(String(6), nullable=True)
 
     id: Mapped[int] = mapped_column(
         Integer,
@@ -848,8 +851,8 @@ class SubjectMethodProfile(Base):
 class CurriculumSubjectRule(Base):
     __tablename__ = 'curriculum_subject_rules'
     __table_args__ = (
-        UniqueConstraint('instruction_language', 'grade_level', 'education_track', 'subject_id',
-                         name='uq_curriculum_subject_context'),
+        UniqueConstraint('curriculum_version_id','instruction_language','grade_level','education_track','subject_id',name='uq_curriculum_version_subject_context'),
+        Index('uq_curriculum_global_subject_context','instruction_language','grade_level','education_track','subject_id',unique=True,postgresql_where=sa_text('curriculum_version_id IS NULL'),sqlite_where=sa_text('curriculum_version_id IS NULL')),
         CheckConstraint("instruction_language IN ('kz','ru','uz','tg','ug')", name='ck_curriculum_language'),
         CheckConstraint('grade_level BETWEEN 1 AND 12', name='ck_curriculum_grade'),
         CheckConstraint("education_track = '' OR (grade_level IN (10,11) AND education_track IN ('emn','ogn'))",
@@ -861,9 +864,11 @@ class CurriculumSubjectRule(Base):
             name="ck_curriculum_subject_role",
         ),
 
-        CheckConstraint('split_threshold IS NULL OR split_threshold = 20', name='ck_curriculum_split'),
+        CheckConstraint('split_threshold IS NULL OR split_threshold BETWEEN 2 AND 1000', name='ck_curriculum_split'),
     )
+    split_parent_rule_id: Mapped[int | None] = mapped_column(ForeignKey('curriculum_subject_rules.id',name='fk_curriculum_split_parent',ondelete='RESTRICT'),nullable=True)
     id: Mapped[int] = mapped_column(primary_key=True)
+    curriculum_version_id: Mapped[int | None] = mapped_column(ForeignKey('education_curriculum_versions.id',ondelete='RESTRICT'),nullable=True,index=True)
     instruction_language: Mapped[str] = mapped_column(String(5))
     grade_level: Mapped[int] = mapped_column(Integer)
     education_track: Mapped[str] = mapped_column(String(10), default='', server_default='')
@@ -877,12 +882,22 @@ class CurriculumSubjectRule(Base):
 class SchoolClassSubject(Base):
     __tablename__ = 'school_class_subjects'
     __table_args__ = (
+        CheckConstraint("group_count BETWEEN 1 AND 10 AND manual_group_limit BETWEEN 2 AND 10 AND manual_group_min BETWEEN 1 AND manual_group_limit AND (manual_group_count IS NULL OR manual_group_count BETWEEN 1 AND 10) AND partition_mode IN ('auto','manual','gender') AND partition_revision>=0",name='ck_offer_grouping_fields'),
         ForeignKeyConstraint(['school_class_id', 'school_id'], ['school_classes.id', 'school_classes.school_id'],
                              ondelete='RESTRICT'),
         UniqueConstraint('school_class_id', 'subject_id', name='uq_class_subject'),
         UniqueConstraint('id', 'school_id', name='uq_class_subject_school'),
         UniqueConstraint('id', 'school_class_id', 'subject_id', 'school_id', name='uq_class_subject_context'),
     )
+    split_source_rule_id: Mapped[int | None] = mapped_column(ForeignKey('curriculum_subject_rules.id',name='fk_offer_grouping_source',ondelete='RESTRICT'),nullable=True)
+    group_count: Mapped[int] = mapped_column(Integer,default=2,server_default='2')
+    partition_mode: Mapped[str] = mapped_column(String(12),default='auto',server_default='auto')
+    manual_group_count: Mapped[int | None] = mapped_column(Integer,nullable=True)
+    partition_revision: Mapped[int] = mapped_column(Integer,default=0,server_default='0')
+    manual_group_min: Mapped[int] = mapped_column(Integer,default=1,server_default='1')
+    manual_group_limit: Mapped[int] = mapped_column(Integer,default=2,server_default='2')
+    manual_confirmed: Mapped[bool] = mapped_column(Boolean,default=False,server_default=sa_text('false'))
+    manual_policy_id: Mapped[int | None] = mapped_column(ForeignKey('education_subject_grouping_policies.id',name='fk_offer_manual_policy',ondelete='RESTRICT'),nullable=True)
     id: Mapped[int] = mapped_column(primary_key=True)
     school_id: Mapped[int] = mapped_column(ForeignKey('schools.id', ondelete='RESTRICT'))
     school_class_id: Mapped[int] = mapped_column(Integer)
@@ -902,7 +917,7 @@ class SchoolSubjectSubgroup(Base):
         UniqueConstraint('class_subject_id', 'number', name='uq_subject_subgroup_number'),
         UniqueConstraint('id', 'class_subject_id', 'school_id', name='uq_subgroup_offer_school'),
         UniqueConstraint('id', 'school_class_id', 'subject_id', 'school_id', name='uq_subgroup_assignment_context'),
-        CheckConstraint('number IN (1,2)', name='ck_subgroup_number'),
+        CheckConstraint('number BETWEEN 1 AND 10', name='ck_subgroup_number'),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     class_subject_id: Mapped[int] = mapped_column(Integer)

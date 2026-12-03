@@ -22,6 +22,9 @@ def _normalize_user(u):
     return {
         "id": getattr(u, "id", None),
         "username": getattr(u, "username", None),
+        "school_id": getattr(u, "school_id", None),
+        "region_id": getattr(u, "region_id", None),
+        "is_active": getattr(u, "is_active", True),
         "full_name": getattr(u, "full_name", None),  # ✅ добавить
         "role": role,
         "ui_language": getattr(u, "ui_language", None),

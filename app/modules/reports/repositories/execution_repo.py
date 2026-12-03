@@ -30,7 +30,7 @@ from app.modules.reports.models_report_assignments import TaskSelectedReportAssi
 from app.modules.reports.models_template_reports import CheckingNotebooksReport
 from app.modules.staff.models_staff_school import SchoolStaffMember, SchoolStaffRole
 from app.modules.users.models import User
-from app.modules.education.models import Subject, SchoolClass, SchoolClassSubject, SchoolClassSubjectTeacher, SchoolSubjectSubgroup, CurriculumSubjectRule, SubjectMethodProfile
+from app.modules.education.models import Subject, SchoolClass, SchoolClassSubject, SchoolClassSubjectTeacher, SchoolSubjectSubgroup
 from app.modules.reports.report_schemas import ExecutionPageBundle
 
 
@@ -312,7 +312,9 @@ class ExecutionRepo:
         except (TypeError, ValueError):
             raise ValueError('Проверьте учебный год плана. / Жоспардың оқу жылын тексеріңіз.')
         C, S, CS = SchoolClass.__table__, Subject.__table__, SchoolClassSubject.__table__
-        CR, MP = CurriculumSubjectRule.__table__, SubjectMethodProfile.__table__
+        from app.modules.schools.models_method_subjects import SchoolMethodSubject
+        from app.modules.reviews.models_task_review import SchoolMethodAssociation
+        ML, MP = SchoolMethodSubject.__table__,SchoolMethodAssociation.__table__
         A, F, G = SchoolClassSubjectTeacher.__table__, SchoolStaffMember.__table__, SchoolSubjectSubgroup.__table__
         classes = (await db.execute(select(C.c.id, C.c.grade_level, C.c.letter, C.c.instruction_language, C.c.education_track)
                    .where(C.c.school_id == context['school_id'], C.c.academic_year_start == year, C.c.is_active.is_(True))
@@ -332,8 +334,8 @@ class ExecutionRepo:
                            A.c.is_active.is_(True), A.c.unassigned_at.is_(None), S.c.is_active.is_(True), F.c.is_active.is_(True),
                            or_(A.c.subgroup_id.is_(None), live_subgroup)).distinct()
                     .order_by(F.c.full_name, A.c.staff_member_id, A.c.school_class_id, A.c.subject_id))).mappings().all()
-        curriculum_pairs = (await db.execute(select(CS.c.subject_id, CS.c.school_class_id.label('class_id'),CR.c.method_profile_id,MP.c.code.label('profile_code'),MP.c.name.label('profile_name'))
-            .select_from(CS.outerjoin(CR,CR.c.id==CS.c.rule_id).outerjoin(MP,MP.c.id==CR.c.method_profile_id))
+        curriculum_pairs = (await db.execute(select(CS.c.subject_id, CS.c.school_class_id.label('class_id'),MP.c.id.label('method_profile_id'),MP.c.code.label('profile_code'),MP.c.name.label('profile_name'))
+            .select_from(CS.outerjoin(ML,(ML.c.subject_id==CS.c.subject_id)&(ML.c.school_id==CS.c.school_id)&ML.c.is_active.is_(True)).outerjoin(MP,(MP.c.id==ML.c.association_id)&(MP.c.school_id==CS.c.school_id)&MP.c.is_active.is_(True)))
             .where(CS.c.school_id == context['school_id'], CS.c.school_class_id.in_(class_ids), CS.c.is_active.is_(True)).distinct())).mappings().all()
         subject_set = {row['id'] for row in subjects}
         pairs = sorted({(row['subject_id'],row['class_id']) for row in list(curriculum_pairs)+list(teaching) if row['subject_id'] in subject_set})

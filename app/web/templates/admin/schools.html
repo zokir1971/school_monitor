@@ -3,7 +3,7 @@
 {% block title %}{{ _('Список школ') }}{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', path='css/schools.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/schools.css') }}?v=367">
 {% endblock %}
 
 
@@ -123,7 +123,7 @@
       >
     </div>
 
-    <div class="toolbar-actions">
+    <div class="field"><label>{{ profile_tr('year') }}<input class="input" type="number" name="classification_year" min="2000" max="2100" value="{{ classification_year }}"></label></div><div class="toolbar-actions">
       <button type="submit" class="btn btn--primary" data-sm-action="primary">{{ _('Применить') }}</button>
       <a href="{{ request.url_for('schools_page') }}" class="btn btn--secondary" data-sm-action="nav">{{ _('Сбросить') }}</a>
     </div>
@@ -132,6 +132,7 @@
     <p class="schools-search-hint muted">{{ search_labels.hint }}</p>
   </div>
 
+  {% include 'admin/_school_classification.html' %}
   <form method="post" action="{{ request.url_for('schools_delete_bulk') }}">
     <div class="table-card">
       <div class="table-wrap">
@@ -147,7 +148,7 @@
               <th>{{ search_labels.settlement }}</th>
               <th>{{ governance.title() }}</th>
               <th>{{ _('Название школы') }}</th>
-              <th>{{ _('Адрес') }}</th>
+              <th>{{ profile_tr('kind') }} / {{ profile_tr('locality') }} · {{ classification_year }}</th><th>{{ _('Адрес') }}</th>
               <th class="nowrap">{{ _('Действия') }}</th>
             </tr>
           </thead>
@@ -155,7 +156,7 @@
 
 {% if not should_show_schools %}
   <tr>
-    <td colspan="9" class="empty">
+    <td colspan="10" class="empty">
       {{ search_labels.hint }}
     </td>
   </tr>
@@ -183,6 +184,7 @@
           <strong>{{ school.name }}</strong>
         </td>
 
+        <td class="school-profile-cell">{% set sp=school_profiles.get(school.id) %}<span>{{ profile_tr(sp.school_kind if sp else 'unknown') }}</span><small>{{ profile_tr(sp.locality if sp else 'unknown') }}</small>{% if selected_district_id %}<label><input type="checkbox" name="profile_ids" value="{{ school.id }}" form="school-profile-form" data-school-profile {% if profile_form and school.id|string in profile_form.getlist('profile_ids') %}checked{% endif %}>{{ profile_tr('select_one') }}</label>{% endif %}</td>
         <td>
           {{ school.address or "—" }}
         </td>
@@ -191,7 +193,7 @@
           <div class="row-actions">
 
             <a
-              href="{{ request.url_for('school_edit_page', school_id=school.id) }}"
+              href="{{ request.url_for('school_edit_page', school_id=school.id).include_query_params(return_to=school_list_return,classification_year=classification_year) }}"
               class="btn btn--secondary btn--sm"
              data-sm-action="edit">
               {{ _('Редактировать') }}
@@ -216,7 +218,7 @@
   {% else %}
 
     <tr>
-      <td colspan="9" class="empty">
+      <td colspan="10" class="empty">
         {{ search_labels.empty }}
       </td>
     </tr>
@@ -440,3 +442,4 @@ if (districtSelect) {
 
 </script>
 {% endblock %}
+{% block extra_js %}<script defer src="{{ url_for('static',path='js/school_classification.js') }}?v=366"></script>{% endblock %}

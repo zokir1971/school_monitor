@@ -20,6 +20,8 @@ PATTERNS = {
     'uyg': r'ұйғыр|уйгур|uyghur|uighur',
     'taj': r'тәжік|таджик|tajik',
     'english': r'ағылшын|англий|english',
+    'german': r'неміс|немец|german|deutsch',
+    'french': r'француз|french|français|francais',
     'physical_education': r'дене шынықтыру|физическ|physical education',
     'music': r'музык|music',
     'natural_science': r'жаратылыстан|естествознан|natural science',

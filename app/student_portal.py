@@ -46,8 +46,8 @@ async def sweep_deadlines():
 
 @asynccontextmanager
 async def lifespan(app):
-    from app.core.feature_flags import assessment_enabled,get_features
-    if get_features().RESTRICTED_MODULES_SUPERUSER_ONLY or not assessment_enabled():
+    from app.core.feature_flags import portal_entry_enabled
+    if not portal_entry_enabled():
         yield
         return
     worker=asyncio.create_task(sweep_deadlines())
@@ -118,7 +118,7 @@ async def enter(request:Request):
     if len(times)>10:return shell('<p>Повторите через минуту / Бір минуттан кейін қайталаңыз</p>')
     async with async_session_maker() as db:
         person=await repository.login_person(db,digest(str(form.get('code',''))))
-        if person is None:return shell('<p>Код недоступен / Код қолжетімсіз</p><a href="/">Вход / Кіру</a>')
+        if person is None or not await repository.pupil_feature_allowed(db,person.id):return shell('<p>Код недоступен / Код қолжетімсіз</p><a href="/">Вход / Кіру</a>')
         token=signer.dumps(dict(person=person.id,hash=person.access_hash))
     r=RedirectResponse('/session',303);r.set_cookie(COOKIE,token,httponly=True,samesite='strict',secure=request.url.scheme=='https',max_age=43200);r.headers['Cache-Control']='no-store';return r
 @app.get('/favicon.ico')

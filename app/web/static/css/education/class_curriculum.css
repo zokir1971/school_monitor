@@ -119,3 +119,5 @@
 .curriculum-assignment-statistics ul{font-size:13px;line-height:1.7}
 .curriculum-page [aria-invalid="true"]{outline:2px solid #b91c1c;outline-offset:2px}
 @media(max-width:600px){.curriculum-class-save{align-items:stretch;flex-direction:column}.curriculum-class-save button{width:100%}}
+
+.curriculum-manual-roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;max-height:340px;overflow:auto;padding:10px 0}.curriculum-manual-roster label{display:flex;align-items:center;justify-content:space-between;gap:8px}.curriculum-manual-roster select{max-width:90px;min-width:60px}

@@ -79,6 +79,19 @@
     </a>{% endif %}
     {% endif %}
 
+    {% if role == 'superuser' %}
+    {% if feature_link_available(request.url_for('super_study_plans')) %}
+    <a class="card" href="{{ request.url_for('super_study_plans') }}">
+      <div class="card__inner">
+        <div class="card__top"><div class="card__icon" aria-hidden="true">📘</div></div>
+        <h3 class="card__title">{{ 'Типовые учебные планы' if ui_language()=='ru' else 'Үлгілік оқу жоспарлары' }}</h3>
+        <p class="card__desc">{{ 'Редакции ТУП, предметы, нормативные часы и публикация для школ.' if ui_language()=='ru' else 'ҮОЖ редакциялары, пәндер, нормативтік сағаттар және мектептер үшін жариялау.' }}</p>
+        <div class="card__footer"><span>{{ 'Открыть' if ui_language()=='ru' else 'Ашу' }}</span><span class="card__arrow" aria-hidden="true">→</span></div>
+      </div>
+    </a>
+    {% endif %}
+    {% endif %}
+
     {% if subject_card_role == 'superuser' %}
     {% if feature_link_available(request.url_for('super_subject_reference_list')) %}<a class="card" href="{{ request.url_for('super_subject_reference_list') }}">
       <div class="card__inner">
