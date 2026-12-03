@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}{{ tr('title') }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static',path='css/staff.css') }}"><link rel="stylesheet" href="{{ url_for('static',path='css/school_admin_access.css') }}?v=382">{% endblock %}
+{% block content %}
+<main class="admin-access">
+<header><h1>{{ tr('title') }}: {{ data.admins|length }} / {{ data.limit }}</h1><a class="btn btn--ghost" href="{{ '/staff/school' if data.actor_role=='school_admin' else '/dashboards' }}">← {{ tr('back') }}</a></header>
+<p>{{ data.school.name }} · ID {{ data.school.id }}</p><p>{{ tr('help') }}</p>
+{% if notice %}<p class="alert" role="status">{{ tr(notice) }}</p>{% endif %}
+<section><h2>{{ tr('title') }}</h2><ul>{% for a in data.admins %}<li>{{ a.full_name }} · #{{ a.id }}</li>{% endfor %}</ul></section>
+<section><h2>{{ tr('registered') }}</h2>
+{% for c in data.candidates if not member_id or c.staff_member_id==member_id %}
+<details {% if member_id %}open{% endif %}><summary>{{ c.full_name }} · {{ tr(c.role) }}</summary>
+<form method="post" action="/staff/school/admin-access">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="school_id" value="{{ data.school.id }}"><input type="hidden" name="target_user_id" value="{{ c.id }}"><input type="hidden" name="revision" value="{{ data.stamp }}">
+{% if c.role=='school_admin' %}<input type="hidden" name="action" value="revoke">
+{% if not c.return_role and data.actor_role!='school_admin' %}<label>{{ tr('return') }}<select name="return_role" required><option value="">—</option><option value="school_staff">{{ tr('school_staff') }}</option><option value="teacher">{{ tr('teacher') }}</option></select></label>{% endif %}
+{% else %}<input type="hidden" name="action" value="grant">{% endif %}
+<label class="admin-confirm"><input type="checkbox" name="confirmed" value="yes" required> {{ tr('confirm') }}</label>
+<button class="btn {{ 'btn--danger' if c.role=='school_admin' else 'btn--primary' }}" type="submit" {% if (c.role=='school_admin' and (data.admins|length<=1 or (not c.return_role and data.actor_role=='school_admin'))) or (c.role!='school_admin' and data.admins|length>=data.limit) %}disabled{% endif %}>{{ tr('revoke') if c.role=='school_admin' else tr('grant') }}</button>
+{% if c.role=='school_admin' and not c.return_role %}<p>{{ tr('legacy') }}</p>{% endif %}
+</form></details>
+{% else %}<p>{{ tr('no_candidate') }}</p>{% endfor %}
+</section>
+<section><h2>{{ tr('history') }}</h2><div class="admin-table"><table><thead><tr><th>{{ tr('date') }}</th><th>{{ tr('user') }}, ID</th><th>{{ tr('action') }}</th><th>{{ tr('by') }}</th></tr></thead><tbody>{% for e in data.events %}<tr><td>{{ e.changed_at }}</td><td>{{ e.target_user_id }}</td><td>{{ tr(e.action) }}: {{ tr(e.previous_role) if e.previous_role else '—' }} → {{ tr(e.next_role) }}</td><td>{{ e.actor_user_id }}</td></tr>{% endfor %}</tbody></table></div></section>
+</main>{% endblock %}

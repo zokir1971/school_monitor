@@ -43,3 +43,5 @@ from app.modules.schools.models_method_subjects import SchoolMethodSubject  # no
 from app.modules.education.models_home_education import HomeEducation,HomeStudyPlan,HomeStudyPlanLine
 
 from app.modules.education.models_home_education import HomeTeacherAssignment
+
+from app.modules.users.models_school_admin_access import SchoolAdminAccessEvent

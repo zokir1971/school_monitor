@@ -58,6 +58,8 @@ async def school_staff_page(
     school_id = _require_school_id(user)
 
     page_data = await directory(db, school_id=school_id, filters=filters_from(request.query_params))
+    from app.modules.users.services.school_admin_access import state as admin_state
+    admin_access = await admin_state(db,user.id,school_id)
     role_csrf = guard.csrf_token(request, 'staff_roles_csrf')
     allowed_positions = sorted(ALLOWED_POSITIONS["kz"])
     response = templates.TemplateResponse(
@@ -66,6 +68,7 @@ async def school_staff_page(
             "user": user,
             "request": request,
             **page_data,
+            "admin_access": admin_access,
             "role_csrf": role_csrf,
             "role_choices": [{"value": r.value, "label": r.option_label(resolve_language(request,user))} for r in ResponsibleRole],
             "allowed_positions": allowed_positions,

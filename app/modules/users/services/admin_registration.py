@@ -125,6 +125,10 @@ class AdminRegistrationService:
                 user_district_id = None
 
                 user_school_id = s.id
+                from app.modules.users.services.school_admin_access import count, LIMIT
+                if await count(db, user_school_id) >= LIMIT:
+                    from app.modules.users.school_admin_access_i18n import translator
+                    raise ValueError(translator(normalize_language(ui_language) or 'ru')('limit'))
 
             elif target_role == UserRole.TEACHER:
                 if rc.school_id is None:
@@ -163,6 +167,12 @@ class AdminRegistrationService:
                 created_at=now,
             )
             user = await UserRepo.add(db, user)
+            if target_role == UserRole.SCHOOL_ADMIN:
+                from app.modules.users.models_school_admin_access import SchoolAdminAccessEvent
+                db.add(SchoolAdminAccessEvent(school_id=user_school_id,target_user_id=user.id,
+                    actor_user_id=user.id,action='register',previous_role='',next_role='school_admin'))
+                await db.flush()
+
 
             # 7) Списываем квоту и пишем аудит
             C = type(rc).__table__

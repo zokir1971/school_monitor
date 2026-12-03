@@ -233,6 +233,16 @@ class SchoolStaffRepo:
         """
         Делает сотрудника неактивным.
         """
+        from app.modules.org.models import School
+        from app.modules.users.enums import UserRole
+        from fastapi import HTTPException
+        from app.core.ui_locale_context import ui_locale
+        from app.modules.users.school_admin_access_i18n import translator
+        await db.execute(select(School.id).where(School.id==school_id).with_for_update())
+        admin = await db.scalar(select(User.id).where(User.school_id==school_id,
+            User.staff_member_id==member_id,User.role==UserRole.SCHOOL_ADMIN,User.is_active.is_(True)))
+        if admin is not None:
+            raise HTTPException(409,translator(ui_locale.get())('dismiss'))
         await db.execute(
             update(SchoolStaffMember)
             .where(

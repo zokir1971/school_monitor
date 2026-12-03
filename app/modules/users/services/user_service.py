@@ -39,6 +39,16 @@ class UserCrudService:
         if actor.role != UserRole.SUPERUSER:
             raise ValueError("нет прав отключать пользователей")
 
+        if target.school_id:
+            from sqlalchemy import select
+            from app.modules.org.models import School
+            await db.execute(select(School.id).where(School.id==target.school_id).with_for_update())
+            await db.refresh(target,attribute_names=['role','is_active','school_id'])
+        if target.role == UserRole.SCHOOL_ADMIN and target.is_active:
+            from app.modules.users.services.school_admin_access import count
+            if await count(db,target.school_id)<=1:
+                from app.modules.users.school_admin_access_i18n import translator
+                raise ValueError(translator(getattr(actor,'ui_language',None) or 'ru')('last'))
         target.is_active = False
         await db.commit()
         return target

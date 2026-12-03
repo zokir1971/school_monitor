@@ -18,6 +18,7 @@
   </div>
 
   <div class="row">
+    <a class="btn btn--ghost" href="/staff/school/admin-access" data-sm-action="nav">{{ 'Администраторы школы' if ru else 'Мектеп әкімшілері' }}: {{ admin_access.admins|length }} / 3</a>
     <a class="btn btn--ghost" href="/planning/school" data-sm-action="nav" data-sm-back="true">{{ _('← Назад к планам') }}</a>
   </div>
 </div>
@@ -89,6 +90,10 @@
               <td>#{{ m.id }}</td>
               <td>
                 <div style="font-weight:600;color:#111827">{{ m.full_name }}</div>
+                {% set account = admin_access.accounts.get(m.id) %}
+                {% if account and account.active and account.role=='school_admin' %}<span class="badge badge--active">{{ 'Администратор школы' if ru else 'Мектеп әкімшісі' }}</span>{% endif %}
+                {% if m.is_active %}<div><a href="/staff/school/admin-access?member_id={{ m.id }}">{{ ('Права администратора' if ru else 'Әкімші құқықтары') if account else ('Регистрация аккаунта необходима' if ru else 'Тіркелгі қажет') }}</a></div>{% endif %}
+
                 {% if m.position_text %}<div class="muted">{{ staff_position_label(m.position_text) }}</div>{% endif %}
               </td>
               <td>{{ m.iin }}</td>
