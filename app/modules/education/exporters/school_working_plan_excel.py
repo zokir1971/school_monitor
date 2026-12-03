@@ -3,6 +3,7 @@ from io import BytesIO
 from decimal import Decimal
 from datetime import datetime,timezone
 from math import ceil
+from copy import copy
 from openpyxl import Workbook
 from openpyxl.styles import Font,PatternFill,Border,Side,Alignment
 from openpyxl.utils import get_column_letter
@@ -47,7 +48,7 @@ def export(report,tr,lang):
     sheet=table(wb,tr('rup_sheet_load'),[tr('home_col_class_name'),tr('component'),tr('subject'),tr('home_class_weekly'),tr('home_col_groups'),tr('home_split_weekly'),tr('home_home_weekly'),tr('home_teacher_weekly'),tr('rup_load_annual')],load)
     end=sheet.max_row;sheet.append([tr('total')]);r=sheet.max_row
     for col in [4,6,7,8,9]:
-        letter=get_column_letter(col);sheet.cell(r,col,f'=SUM({letter}2:{letter}{end})'if end>=2 else 0)
+        letter=get_column_letter(col);sheet.cell(r,col,sum((sheet.cell(i,col).value or 0 for i in range(2,end+1)),Decimal(0)))
     sheet.auto_filter.ref=f'A1:I{end}'
     home=[]
     for r in report['home_register']:
@@ -68,11 +69,12 @@ def export(report,tr,lang):
         sheet.page_setup.orientation='landscape';sheet.page_setup.paperSize=sheet.PAPERSIZE_A3;sheet.page_setup.fitToWidth=1;sheet.page_setup.fitToHeight=0
         sheet.page_margins=PageMargins(left=.25,right=.25,top=.35,bottom=.35)
         for row in sheet:
-            if row[0].row>1:sheet.row_dimensions[row[0].row].height=max(sheet.row_dimensions[row[0].row].height or 0,30)
+            if row[0].row>1:sheet.row_dimensions[row[0].row].height=max(sheet.row_dimensions[row[0].row].height or 0,19)
             for cell in row:
+                font=copy(cell.font);font.sz=10;cell.font=font
                 cell.alignment=Alignment(vertical='center',wrap_text=True,horizontal='right'if cell.data_type in {'n','f'}else'left')
                 cell.border=Border(bottom=Side(style='hair',color=LINE))
-                if cell.data_type in {'n','f'}:cell.number_format='0.##'
+                if cell.data_type in {'n','f'}:cell.number_format='0' if isinstance(cell.value,(int,float,Decimal)) and Decimal(str(cell.value))==Decimal(str(cell.value)).to_integral_value() else '0.##'
         if sheet.title==tr('rup_sheet_load'):
             for row in range(2,sheet.max_row):sheet.cell(row,5).number_format='0'
         if sheet.title==tr('rup_sheet_sources'):
@@ -83,6 +85,6 @@ def export(report,tr,lang):
             number=row[0].row
             if any(m.min_row==m.max_row==number and m.min_col==1 for m in sheet.merged_cells.ranges):continue
             lines=max((max((ceil(len(part)/max(8,(sheet.column_dimensions[c.column_letter].width or 13)-2))for part in str(c.value or'').split('\n')),default=1)if c.data_type not in {'n','f'}else 1 for c in row),default=1)
-            sheet.row_dimensions[number].height=max(sheet.row_dimensions[number].height or 0,min(180,lines*14+6))
+            sheet.row_dimensions[number].height=max(sheet.row_dimensions[number].height or 0,min(240,lines*12+5))
         sheet.oddFooter.center.text='&P / &N'
     output=BytesIO();wb.save(output);return output.getvalue()

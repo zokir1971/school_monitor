@@ -7,6 +7,10 @@ from openpyxl.comments import Comment
 
 LABELS = {
  'overview': ('Свод по приложениям', 'Қосымшалар бойынша жиынтық'),
+ 'locality_groups': ('Деление по местности', 'Елді мекен бойынша бөлу'),
+ 'gender_groups': ('Мальчики / девочки', 'Ұлдар / қыздар'),
+ 'composition_note': ('Состав групп указан по действующим спискам; «?» — состав требует проверки. Разные составы приведены с названиями предметов. В столбце пола порядок: мальчики / девочки. Учеников на дому в обычные группы не включаем.', 'Топ құрамы қолданыстағы тізімдер бойынша берілген; «?» — құрамын тексеру қажет. Әртүрлі құрам пән атауларымен берілген. Жыныс бағанында реті: ұлдар / қыздар. Үйде оқитындар кәдімгі топтарға кірмейді.'),
+ 'rules_sheet': ('Правила деления', 'Бөлу ережелері'),
  'splits': ('Деление на группы', 'Топтарға бөлу'),
  'pupils': ('Количество учеников', 'Оқушылар саны'),
  'classes': ('Классы', 'Сыныптар'),
@@ -73,9 +77,10 @@ def curriculum_sheet(wb,group,report,tr,lang,append,index):
     name=f'{index:02d} {prefix} {appendix} {s["language"]}'
     for char in '[]:*?/\\':name=name.replace(char,'-')
     sheet=wb.create_sheet(name[:31])
-    title(sheet,report,tr,tr('rup_title')+' · '+str(report['year'])+'–'+str(report['year']+1),last,append)
-    for value in [s['title_ru' if lang=='ru' else 'title_kk'],s['legal_reference']+' · '+tr('appendix')+': '+appendix+' · '+tr('revision')+': '+str(s['version_revision'])+' · '+tr('catalog_lang_'+s['language'])+(' · '+tr('catalog_track_'+s['track']) if s['track'] else ''),L('norm_note'),L('annual_note')]:
-        append(sheet,[value]);r=sheet.max_row;sheet.merge_cells(start_row=r,start_column=1,end_row=r,end_column=last);sheet.row_dimensions[r].height=40
+    for value in (report['school_name'],tr('rup_title')+' · '+str(report['year'])+'–'+str(report['year']+1)):
+        append(sheet,[value]);r=sheet.max_row;sheet.merge_cells(start_row=r,start_column=1,end_row=r,end_column=last);sheet.row_dimensions[r].height=22
+    for value in [s['title_ru' if lang=='ru' else 'title_kk'],s['legal_reference']+' · '+tr('appendix')+': '+appendix+' · '+tr('revision')+': '+str(s['version_revision'])+' · '+tr('catalog_lang_'+s['language'])+(' · '+tr('catalog_track_'+s['track']) if s['track'] else ''),L('annual_note')]:
+        append(sheet,[value]);r=sheet.max_row;sheet.merge_cells(start_row=r,start_column=1,end_row=r,end_column=last);sheet.row_dimensions[r].height=30
     append(sheet,['№',tr('subject')]+[c['name'] for c in columns]+[L('weekly_sum'),L('annual_sum')]);header=sheet.max_row;stripe(sheet,header,True)
     sheet.row_dimensions[header].height=42
     seq=0;component_totals=[]
@@ -106,27 +111,23 @@ def curriculum_sheet(wb,group,report,tr,lang,append,index):
     for col in range(3,last+1):sheet.cell(r,col,sum(sheet.cell(i,col).value for i in component_totals))
     stripe(sheet,r,True)
     sheet.freeze_panes=f'C{header+1}';sheet.print_title_rows=f'1:{header}';sheet.print_title_cols='A:B';sheet.print_area=sheet.dimensions
-    sheet.column_dimensions['A'].width=5;sheet.column_dimensions['B'].width=50
-    for col in range(3,last+1):sheet.column_dimensions[get_column_letter(col)].width=15 if col>last-2 else 10
+    sheet.column_dimensions['A'].width=5;sheet.column_dimensions['B'].width=38
+    for col in range(3,last+1):sheet.column_dimensions[get_column_letter(col)].width=14 if col>last-2 else 6
     return sheet
 
 def split_sheet(wb,report,tr,lang,append,table):
     L=labels(lang);sheet=wb.create_sheet(L('splits'))
     rows=report['classroom'];subjects={r['subject_id']:r['name_ru' if lang=='ru' else 'name_kk'] for r in rows if r['groups']>1}
-    subject_ids=sorted(subjects,key=lambda i:(subjects[i],i));last=3+len(subject_ids)
+    def subject_order(sid):
+        text=subjects[sid].casefold()
+        # Presentation order only; keep actual subject identities and names intact.
+        for order,tokens in enumerate((('казах','қазақ'),('русск','орыс'),('англий','ағылшын','иностран','шетел'),('информат','цифров','цифрл'),('художествен','көркем','технолог'))):
+            if any(token in text for token in tokens):return order,subjects[sid],sid
+        return 99,subjects[sid],sid
+    subject_ids=sorted(subjects,key=subject_order);last=5+len(subject_ids)
     title(sheet,report,tr,L('splits'),last,append)
-    for value in (L('split_note'),L('roster_note'),L('rules')):
-        append(sheet,[value]);r=sheet.max_row;sheet.merge_cells(start_row=r,start_column=1,end_row=r,end_column=max(3,last));sheet.row_dimensions[r].height=45
-    append(sheet,[tr('subject'),L('classes'),L('rule'),L('threshold'),L('capacity'),L('groups')]);stripe(sheet,sheet.max_row,True)
-    unique={}
-    for rule in report.get('grouping_rules',[]):
-        key=tuple(rule.get(k) for k in ('subject_ru','subject_kk','mode','threshold','capacity','groups','minimum'))
-        unique.setdefault(key,set()).add(rule['class_name'])
-    for key,names in sorted(unique.items(),key=lambda x:str(x[0])):
-        ru,kk,mode,threshold,capacity,groups,minimum=key
-        append(sheet,[ru if lang=='ru' else kk,', '.join(sorted(names)),tr(mode),threshold,capacity,f'{minimum}–{groups}' if mode=='manual' else groups])
-    if not unique:append(sheet,[L('no_rules')])
-    append(sheet,[]);append(sheet,[tr('class'),L('pupils'),L('weekly_total')]+[subjects[i] for i in subject_ids]);header=sheet.max_row;stripe(sheet,header,True)
+    append(sheet,[tr('class'),L('pupils'),L('locality_groups'),L('gender_groups'),L('weekly_total')]+[subjects[i] for i in subject_ids]);header=sheet.max_row;stripe(sheet,header,True)
+    sheet.row_dimensions[header].height=64
     columnmap={c['id']:c for c in report['columns']};grand=[]
     for b in ('1–4','5–9','10–11'):
         entries=[]
@@ -134,17 +135,39 @@ def split_sheet(wb,report,tr,lang,append,table):
             if band(c['grade'])!=b:continue
             lines=[r for r in report['curriculum'] if r['class_id']==c['id']]
             split=[r for r in rows if r['class_id']==c['id'] and r['groups']>1]
-            values=[c['name'],c['pupils'] if c['roster_known'] else '?',sum((r['weekly'] for r in lines),Decimal(0))]
+            values=[c['name'],c['pupils'] if c['roster_known'] else '?',composition_text(split,'locality',lang),composition_text(split,'gender',lang),sum((r['weekly'] for r in lines),Decimal(0))]
             values += [sum((r['weekly'] for r in split if r['subject_id']==sid),Decimal(0)) or '—' for sid in subject_ids]
             append(sheet,values);entries.append(values);grand.append(values)
             sheet.cell(sheet.max_row,2).comment=Comment(L('regular_pupils')+': '+str(c['regular_pupils']),'School Monitor')
-        append(sheet,[L('grade_total').format(band=b)]+[('?' if col==1 and any(v[col]=='?' for v in entries) else sum((v[col] for v in entries if isinstance(v[col],(Decimal,int))),Decimal(0))) for col in range(1,last)])
+        append(sheet,[L('grade_total').format(band=b)]+[('—' if col in (2,3) else '?' if col==1 and any(v[col]=='?' for v in entries) else sum((v[col] for v in entries if isinstance(v[col],(Decimal,int))),Decimal(0))) for col in range(1,last)])
         stripe(sheet,sheet.max_row)
-    append(sheet,[L('school_total')]+[('?' if col==1 and any(v[col]=='?' for v in grand) else sum((v[col] for v in grand if isinstance(v[col],(Decimal,int))),Decimal(0))) for col in range(1,last)]);stripe(sheet,sheet.max_row,True)
-    sheet.freeze_panes=f'D{header+1}';sheet.print_title_rows=f'{header}:{header}';sheet.print_title_cols='A:C'
-    for col in range(1,max(6,last)+1):sheet.column_dimensions[get_column_letter(col)].width=23 if col<4 else 20
-    sheet.column_dimensions['A'].width=30
+    append(sheet,[L('school_total')]+[('—' if col in (2,3) else '?' if col==1 and any(v[col]=='?' for v in grand) else sum((v[col] for v in grand if isinstance(v[col],(Decimal,int))),Decimal(0))) for col in range(1,last)]);stripe(sheet,sheet.max_row,True)
+    final=sheet.max_row
+    for value in (L('split_note'),L('composition_note'),L('roster_note')):
+        append(sheet,[value]);r=sheet.max_row;sheet.merge_cells(start_row=r,start_column=1,end_row=r,end_column=last);sheet.row_dimensions[r].height=45
+    sheet.freeze_panes=f'F{header+1}';sheet.print_title_rows=f'1:{header}';sheet.print_title_cols='A:E'
+    sheet.print_area=sheet.dimensions
+    sheet.column_dimensions['A'].width=21;sheet.column_dimensions['B'].width=13
+    for col in (3,4):sheet.column_dimensions[get_column_letter(col)].width=19
+    sheet.column_dimensions['E'].width=18
+    for col in range(6,last+1):sheet.column_dimensions[get_column_letter(col)].width=19
+    for r in range(header+1,final+1):sheet.row_dimensions[r].height=25
     return sheet
+
+
+def composition_text(rows,kind,lang):
+    found={}
+    for row in rows:
+        if row.get('split_kind','locality')!=kind:continue
+        name=row['name_ru' if lang=='ru' else 'name_kk']
+        found[name]=row.get('split_composition')
+    if not found:return '—'
+    values=set(found.values())
+    if len(values)==1:
+        value=next(iter(values))
+        return ' / '.join(map(str,value)) if value else '?'
+    return '\n'.join(name+': '+(' / '.join(map(str,value)) if value else '?') for name,value in sorted(found.items()))
+
 
 def front(wb,report,tr,lang,append,table):
     L=labels(lang);groups=source_groups(report)
