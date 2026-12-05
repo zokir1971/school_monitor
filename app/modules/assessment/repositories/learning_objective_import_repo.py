@@ -1,6 +1,7 @@
 """Database operations for objective imports; never commit or rollback here."""
 
 from __future__ import annotations
+from app.modules.education.services.subject_options import subject_order
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
@@ -28,7 +29,7 @@ class LearningObjectiveImportRepo:
         name_ru = columns.name_ru if "name_ru" in columns else literal(None).label("name_ru")
         result = await db.execute(
             select(columns.id, columns.code, columns.name_kz, name_ru).where(columns.is_active.is_(True))
-            .order_by(columns.sort_order, columns.name_kz, columns.id)
+            .order_by(*subject_order())
         )
         return [dict(row) for row in result.mappings()]
 

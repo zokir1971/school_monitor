@@ -56,7 +56,7 @@
     <div class="curriculum-hint">{{ _('Язык класса ещё не сохранён в БД. Загрузите НОБД и подтвердите сохранение импорта.') }}
       <a href="{{ request.url_for('school_nobd_import_page') }}" data-sm-action="nav">{{ _('Открыть импорт НОБД →') }}</a></div>
   {% endif %}
-{% for row in block.subject_rows %}{% if not row.course_only or row.offer.partition_mode=='manual' %}<article class="curriculum-subject-card"><div class="curriculum-subject-heading"><h3>{{ row.school_class.name }} · {% if row.subject %}{{ row.subject.name_kz }}{% else %}{{ _('Предмет №') }}{{ row.offer.subject_id }}{% endif %}</h3><span class="curriculum-badge">{% if row.offer.split_enabled %}{{ row.offer.group_count }} {{ _('подгрупп') }}{% else %}{{ _('Весь класс') }}{% endif %}</span></div>
+{% for row in block.subject_rows %}{% if not row.course_only or row.offer.partition_mode=='manual' %}<article class="curriculum-subject-card"><div class="curriculum-subject-heading"><h3>{{ row.school_class.name }} · {% if row.subject %}{{ assessment_subject_name(row.subject) }}{% else %}{{ _('Предмет №') }}{{ row.offer.subject_id }}{% endif %}</h3><span class="curriculum-badge">{% if row.offer.split_enabled %}{{ row.offer.group_count }} {{ _('подгрупп') }}{% else %}{{ _('Весь класс') }}{% endif %}</span></div>
 {% if row.grouping_error %}<p class="curriculum-notice curriculum-error">{{ row.grouping_error }}</p>{% endif %}
 {% if row.grouping_basis %}<p class="curriculum-muted">{{ gp_tr('grouping_basis_label') }}: {{ row.grouping_basis }}</p>{% endif %}
 {% if row.offer.partition_mode=='manual' %}<details {% if not row.offer.manual_confirmed %}open{% endif %}><summary>{{ gp_tr('grouping_manual') }}</summary>

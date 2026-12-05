@@ -514,4 +514,6 @@
 {% block extra_js %}{{ super() }}
 <script type="application/json" id="curriculum-teacher-choices">{{ page.teacher_choices|tojson }}</script>
 <script defer src="{{ url_for('static',path='js/education/curriculum_teacher_choices.js') }}?v=251"></script>
+<script type="application/json" id="school-subject-choices">{{ page.subject_choices_by_class|default({})|tojson }}</script>
+<script defer src="{{ url_for('static',path='js/education/subject_choices.js') }}?v=420"></script>
 {% endblock %}

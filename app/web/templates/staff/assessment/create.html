@@ -1998,4 +1998,6 @@ document.addEventListener(
 </script>
 
 <script defer src="{{ url_for('static',path='js/assessment/manual_work_parameters.js') }}?v=122"></script>
+<script type="application/json" id="school-subject-choices">{{ subject_choices_by_class|default({})|tojson }}</script>
+<script defer src="{{ url_for('static',path='js/education/subject_choices.js') }}?v=420"></script>
 {% endblock %}

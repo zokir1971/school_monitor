@@ -1,6 +1,7 @@
 # app/modules/assessment/repositories/question_bank_expert_repo.py
 
 from __future__ import annotations
+from app.modules.education.services.subject_options import subject_order
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -194,11 +195,9 @@ class QuestionBankExpertRepo:
 
     @staticmethod
     def _subject_name_expr():
-        return func.coalesce(
-            Subject.name_kz,
-            Subject.name_ru,
-            "",
-        )
+        from app.core.ui_locale_context import ui_locale
+        first, second = (Subject.name_ru, Subject.name_kz) if ui_locale.get() == 'ru' else (Subject.name_kz, Subject.name_ru)
+        return func.coalesce(func.nullif(first, ''), second, '')
 
     # ========================================================
     # REGIONAL REGISTRY
@@ -709,9 +708,7 @@ class QuestionBankExpertRepo:
                 Subject.is_active.is_(True)
             )
             .order_by(
-                Subject.sort_order.asc(),
-                Subject.name_ru.asc(),
-                Subject.id.asc(),
+                *subject_order(),
             )
         )
 

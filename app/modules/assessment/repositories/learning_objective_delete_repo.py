@@ -23,7 +23,7 @@ def _column(table: FromClause, name: str) -> ColumnElement[Any]:
 class LearningObjectiveDeleteRepo:
     @staticmethod
     async def subject(db: AsyncSession, subject_id: int):
-        return (await db.execute(select(Subject.id, Subject.name_kz).where(
+        return (await db.execute(select(Subject.id, Subject.name_kz, Subject.name_ru).where(
             Subject.id == subject_id))).mappings().first()
 
     @staticmethod

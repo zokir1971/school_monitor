@@ -1,4 +1,5 @@
 from __future__ import annotations
+from app.modules.education.services.subject_options import subject_order
 
 from app.modules.assessment.helpers.question_bank_expert_scope import review_scope_clause
 from dataclasses import replace
@@ -327,9 +328,9 @@ class TeacherQuestionBankRepo:
     @staticmethod
     async def list_subject_filters(db, *, user_id):
         # One bounded lookup for dropdown options, independent of row count.
-        result = await db.execute(select(Subject.id, Subject.name_kz, Subject.name_ru).join(
-            QuestionBankItem, QuestionBankItem.subject_id == Subject.id
-        ).where(QuestionBankItem.created_by_user_id == user_id).distinct().order_by(Subject.id))
+        result = await db.execute(select(Subject.id, Subject.name_kz, Subject.name_ru).where(
+            Subject.id.in_(select(QuestionBankItem.subject_id).where(
+                QuestionBankItem.created_by_user_id == user_id))).order_by(*subject_order()))
         return [dict(row) for row in result.mappings().all()]
 
     @staticmethod
@@ -572,7 +573,10 @@ class TeacherQuestionBankRepo:
         ).join(QuestionBankItem, QuestionBankItem.subject_id == Subject.id).where(
             QuestionBankItem.status == QuestionBankItemStatus.READY
         ).distinct().order_by(Subject.id, QuestionBankItem.grade_level))
-        return [TeacherQuestionBankTeachingScopeRow(**dict(row)) for row in result.mappings().all()]
+        from app.modules.education.services.subject_options import catalogue
+        rank = {s.id: i for i, s in enumerate(await catalogue(db))}
+        rows = [TeacherQuestionBankTeachingScopeRow(**dict(row)) for row in result.mappings().all()]
+        return sorted(rows, key=lambda row: (rank.get(row.subject_id, 10**9), row.grade_level))
 
     @staticmethod
     async def list_catalog_items(
@@ -1438,64 +1442,15 @@ class TeacherQuestionBankRepo:
             Информатика + 9
         """
 
-        stmt = (
-            select(
-                Subject.id.label(
-                    "subject_id"
-                ),
-                Subject.code.label(
-                    "subject_code"
-                ),
-                Subject.name_kz.label(
-                    "subject_name_kz"
-                ),
-                Subject.name_ru.label(
-                    "subject_name_ru"
-                ),
-                SchoolClass.grade_level.label(
-                    "grade_level"
-                ),
-            )
-            .select_from(
-                SchoolClassSubjectTeacher
-            )
-            .join(
-                SchoolClass,
-                SchoolClass.id
-                == SchoolClassSubjectTeacher.school_class_id,
-            )
-            .join(
-                Subject,
-                Subject.id
-                == SchoolClassSubjectTeacher.subject_id,
-            )
-            .where(
-                SchoolClassSubjectTeacher.staff_member_id
-                == staff_member_id,
-                SchoolClassSubjectTeacher.is_active.is_(True),
-                SchoolClass.is_active.is_(True),
-                Subject.is_active.is_(True),
-            )
-            .distinct()
-            .order_by(
-                Subject.name_kz.asc(),
-                SchoolClass.grade_level.asc(),
-                Subject.id.asc(),
-            )
-        )
-
-        result = await db.execute(stmt)
-
-        return [
-            TeacherQuestionBankTeachingScopeRow(
-                subject_id=row.subject_id,
-                subject_code=row.subject_code,
-                subject_name_kz=row.subject_name_kz,
-                subject_name_ru=row.subject_name_ru,
-                grade_level=row.grade_level,
-            )
-            for row in result.all()
-        ]
+        from app.modules.staff.models_staff_school import SchoolStaffMember as Staff
+        from app.modules.education.services.subject_options import school_subjects, current_year
+        sid = await db.scalar(select(Staff.school_id).where(
+            Staff.id == staff_member_id, Staff.is_active.is_(True)))
+        if not sid:
+            return []
+        rows = await school_subjects(db, sid, current_year(), staff_member_id=staff_member_id,
+                                    teaching_scope=True)
+        return [TeacherQuestionBankTeachingScopeRow(**row) for row in rows]
 
     @staticmethod
     async def list_learning_objectives(
@@ -1659,38 +1614,8 @@ class TeacherQuestionBankRepo:
         назначение на указанный предмет и класс.
         """
 
-        stmt = (
-            select(
-                SchoolClassSubjectTeacher.id
-            )
-            .join(
-                SchoolClass,
-                SchoolClass.id
-                == SchoolClassSubjectTeacher.school_class_id,
-            )
-            .join(
-                Subject,
-                Subject.id
-                == SchoolClassSubjectTeacher.subject_id,
-            )
-            .where(
-                SchoolClassSubjectTeacher.staff_member_id
-                == staff_member_id,
-                SchoolClassSubjectTeacher.subject_id
-                == subject_id,
-                SchoolClass.grade_level
-                == grade_level,
-
-                SchoolClassSubjectTeacher.is_active.is_(True),
-                SchoolClass.is_active.is_(True),
-                Subject.is_active.is_(True),
-            )
-            .limit(1)
-        )
-
-        result = await db.execute(stmt)
-
-        return result.scalar_one_or_none() is not None
+        rows = await TeacherQuestionBankRepo.list_teaching_scope(db, staff_member_id=staff_member_id)
+        return any(row.subject_id == subject_id and row.grade_level == grade_level for row in rows)
 
     @staticmethod
     async def create_draft(

@@ -1,5 +1,6 @@
 """Subject SQL operations. Transactions belong to the web caller."""
 from __future__ import annotations
+from app.modules.education.services.subject_options import subject_order
 from typing import Any, cast
 from sqlalchemy import Table, func, inspect, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -45,7 +46,7 @@ class SubjectReferenceRepo:
         result = await db.execute(select(c.id, c.code, c.name_kz, c.name_ru, c.is_active,
                                          c.sort_order, c.created_at, c.updated_at, c.category_id, c.curriculum_role)
                                   .where(*_filters(query, state, category_id))
-                                  .order_by(c.sort_order, c.name_kz, c.id)
+                                  .order_by(*subject_order())
                                   .offset(offset).limit(limit))
         return [SubjectReferenceRow(**dict(row)) for row in result.mappings()]
 

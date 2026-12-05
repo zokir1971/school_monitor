@@ -24,7 +24,8 @@ async def state(db,school_id,refresh=False):
 async def page(db,school_id):
     items,links=await state(db,school_id)
     owned={i.id:i for i in items}
-    subjects=list((await db.scalars(select(Subject).where(Subject.is_active.is_(True)|Subject.id.in_({l.subject_id for l in links if l.is_active})).order_by(Subject.sort_order,Subject.id))).all())
+    from app.modules.education.services.subject_options import school_subjects,current_year
+    subjects=await school_subjects(db,school_id,current_year(),preserve_ids={l.subject_id for l in links if l.is_active})
     mapping={l.subject_id:l.association_id for l in links if l.is_active and l.association_id in owned and owned[l.association_id].is_active}
     rows=[dict(item=i,subjects=[s.id for s in subjects if mapping.get(s.id)==i.id])for i in items]
     return dict(rows=rows,subjects=subjects,version=version(items,links),unassigned=[s for s in subjects if s.is_active and s.id not in mapping],mapping=mapping)
@@ -42,6 +43,9 @@ async def save(db,school_id,user_id,action,association_id,name,active,subject_id
     subjects={s.id:s for s in(await db.scalars(select(Subject).where(Subject.id.in_(ids)))).all()}
     old={l.subject_id:l for l in links if l.is_active and item and l.association_id==item.id}
     if set(subjects)!=ids or any(not s.is_active and s.id not in old for s in subjects.values()):raise SchoolMOError('invalid')
+    from app.modules.education.services.subject_options import school_subjects,current_year
+    allowed={s.id for s in await school_subjects(db,school_id,current_year())}|set(old)
+    if not ids<=allowed:raise SchoolMOError('invalid')
     owned={i.id:i for i in items}
     if active and any(l.subject_id in ids and l.is_active and(not item or l.association_id!=item.id)and owned.get(l.association_id)and owned[l.association_id].is_active for l in links):raise SchoolMOError('occupied')
     if action=='create':

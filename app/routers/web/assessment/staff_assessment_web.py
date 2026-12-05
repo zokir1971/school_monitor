@@ -1,6 +1,7 @@
 # app/routers/web/assessment/staff_assessment_web.py
 
 from __future__ import annotations
+from app.modules.education.services import subject_options
 from app.modules.assessment.services.analytics_work_selection import prepare_work_selection, normalize_filters
 from dataclasses import replace
 import logging
@@ -499,14 +500,15 @@ async def staff_assessment_create_page(
         else _academic_year_start()
     )
 
+    if not 2000 <= selected_year <= 2100:
+        raise HTTPException(400, 'Неверный учебный год.')
+
     # =====================================================
     # SUBJECTS
     # =====================================================
 
     subjects = (
-        await SubjectRepo.get_active_all(
-            db,
-        )
+        await subject_options.for_user(db, user, selected_year)
     )
 
     # =====================================================
@@ -547,6 +549,7 @@ async def staff_assessment_create_page(
             ),
 
             "subjects": subjects,
+            "subject_choices_by_class": getattr(subjects, "by_class", {}) or {},
             "classes": classes,
 
             "assessment_types": (
@@ -690,6 +693,11 @@ async def staff_assessment_create(
             subject_raw
         )
 
+        selected_year = int(form.get("academic_year_start") or _academic_year_start())
+        allowed_subjects = await subject_options.for_user(db, user, selected_year)
+        if subject_id not in {s.id for s in allowed_subjects}:
+            raise ValueError("Предмет не входит в учебные планы школы или назначения учителя.")
+
         # =================================================
         # ASSESSMENT TYPE
         # =================================================
@@ -810,6 +818,13 @@ async def staff_assessment_create(
                 "Необходимо выбрать "
                 "хотя бы один класс."
             )
+
+        class_subjects = await subject_options.school_subjects(
+            db, school_id, selected_year, class_ids=school_class_ids,
+            staff_member_id=getattr(user, 'staff_member_id', None)
+            if str(getattr(user.role, 'value', user.role)) in {'teacher', 'school_staff'} else None)
+        if any(subject_id not in class_subjects.by_class.get(str(cid), []) for cid in school_class_ids):
+            raise ValueError("Предмет недоступен для одного из выбранных классов.")
 
         # =================================================
         # OBJECTIVES
@@ -968,14 +983,15 @@ async def staff_assessment_create(
                 _academic_year_start()
             )
 
+        if not 2000 <= selected_year <= 2100:
+            selected_year = _academic_year_start()
+
         # =================================================
         # RELOAD OPTIONS
         # =================================================
 
         subjects = (
-            await SubjectRepo.get_active_all(
-                db,
-            )
+            await subject_options.for_user(db, user, selected_year)
         )
 
         classes = (
@@ -1016,6 +1032,7 @@ async def staff_assessment_create(
                 "subjects": (
                     subjects
                 ),
+                "subject_choices_by_class": getattr(subjects, "by_class", {}) or {},
 
                 "classes": (
                     classes

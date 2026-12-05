@@ -92,16 +92,34 @@ def show(request, user, row, *, error=None, status=200, values=None):
 
 @router.get('', name='super_learning_objective_reference_list')
 async def objective_list(request: Request, subject_id: str = '', grade: str = '', quarter: str = '', track: str = '',
-                         state: str = 'all', q: str = '', page: int = 1, db: AsyncSession = Depends(get_db),
+                         state: str = 'all', q: str = '', page: int = 1, school_kind: str = '',
+                         instruction_language: str = '', has_goals: bool = True, db: AsyncSession = Depends(get_db),
                          user=Depends(require_roles(UserRole.SUPERUSER))):
     try:
         result = await Service.page(db, subject_id=int(subject_id) if subject_id else None,
                                     grade=int(grade) if grade else None, quarter=int(quarter) if quarter else None,
-                                    track=track, state=state, query=q, page=page)
+                                    track=track, state=state, query=q, page=page, school_kind=school_kind,
+                                    instruction_language=instruction_language, has_goals=has_goals)
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
+    from app.modules.education.models_study_plans import CurriculumVersion
+    from app.modules.education.services.subject_options import objective_subjects
+    from sqlalchemy import select
+    kinds = list((await db.scalars(select(CurriculumVersion.school_kind).distinct().order_by(
+        CurriculumVersion.school_kind))).all())
+    available = await objective_subjects(db, school_kind=school_kind, instruction_language=instruction_language,
+                                         grade=int(grade) if grade else None, has_goals=has_goals)
+    from app.modules.education.models import SubjectCategory
+    categories={c.id:c for c in (await db.scalars(select(SubjectCategory))).all()}
+    subject_groups=[]
+    for subject in available:
+        if not subject_groups or subject_groups[-1]['category_id']!=subject.category_id:
+            subject_groups.append(dict(category_id=subject.category_id,
+                category=categories.get(subject.category_id),subjects=[]))
+        subject_groups[-1]['subjects'].append(subject)
     return render(templates, request, 'super/assessment/learning_objective_reference_list.html',
-                  {'user': user, 'page': result, 'subjects': await Repo.subjects(db),
+                  {'user': user, 'page': result, 'subjects': available, 'subject_groups': subject_groups,
+                   'catalog_kinds': kinds,
                    'saved': request.query_params.get('saved') == '1'})
 
 

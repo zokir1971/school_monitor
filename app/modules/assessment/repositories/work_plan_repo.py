@@ -22,7 +22,8 @@ async def scope_options(db, user):
     return result
 
 async def subjects(db):
-    return (await db.execute(select(Subject).where(Subject.is_active.is_(True)).order_by(Subject.sort_order,Subject.id))).scalars().all()
+    from app.modules.education.services.subject_options import catalogue
+    return await catalogue(db)
 
 async def list_owned(db,user_id,after=0):
     q=select(Plan).where(Plan.created_by_user_id==user_id)

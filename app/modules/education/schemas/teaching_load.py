@@ -82,6 +82,7 @@ class TeachingLoadPageDTO:
     subjects: list[TeachingLoadSubjectDTO]
     teachers: list[TeachingLoadTeacherDTO]
     teacher_choices: dict = field(default_factory=dict)
+    subject_choices_by_class: dict = field(default_factory=dict)
 
 
 # =========================================================

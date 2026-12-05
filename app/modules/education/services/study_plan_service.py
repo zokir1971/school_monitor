@@ -156,7 +156,12 @@ class StudyPlanService:
         v=await Repo.version(db,vid,True)
         if not v or not applicable(v,c):raise Error('context')
         if not confirmed:raise Error('confirm_kind')
+        from app.modules.org.school_classification import effective
+        from app.modules.education.services.subject_options import school_kind_code
+        profile=(await effective(db,[sid],c.academic_year_start)).get(sid)
         existing=await Repo.class_plans(db,cid)
+        retained=any(p.status=='approved' and p.version_id==vid for p in existing)
+        if not retained and (not profile or school_kind_code(v.school_kind)!=profile.school_kind):raise Error('context')
         if any(p.status=='approved' and p.version_id!=vid for p in existing):raise Error('school_tup_locked')
         if any(p.status=='draft'for p in existing):raise Error('draft_exists')
         p=Plan(school_id=sid,class_id=cid,version_id=vid,revision=max((p.revision for p in existing),default=0)+1,

@@ -1,5 +1,6 @@
 
 from __future__ import annotations
+from app.modules.education.services.subject_options import subject_order
 from typing import cast
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy import Table, select, update
@@ -47,5 +48,5 @@ class SubjectCategoryRepo:
         result = await db.execute(select(
             table.c.id, table.c.code, table.c.name_kz, table.c.name_ru, table.c.is_active,
             table.c.category_id, table.c.curriculum_role,
-        ).order_by(table.c.sort_order, table.c.name_kz, table.c.id))
+        ).order_by(*subject_order()))
         return [dict(row) for row in result.mappings()]

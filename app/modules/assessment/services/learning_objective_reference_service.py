@@ -34,7 +34,7 @@ def rich_values(raw):
 class LearningObjectiveReferenceService:
     @staticmethod
     async def page(db: AsyncSession, *, subject_id=None, grade=None, quarter=None, track='', state='all', query='',
-                   page=1):
+                   page=1, school_kind='', instruction_language='', has_goals=False):
         if subject_id is not None and subject_id < 1:
             raise ValueError('Неверный предмет.')
         if grade is not None and not 1 <= grade <= 12:
@@ -43,14 +43,22 @@ class LearningObjectiveReferenceService:
             raise ValueError('Неверная четверть.')
         if track not in ('', 'emn', 'ogn') or state not in ('all', 'active', 'inactive'):
             raise ValueError('Неверный фильтр.')
+        if instruction_language not in ('', 'kz', 'ru', 'uz', 'ug', 'tg'):
+            raise ValueError('Неверный язык обучения.')
         query = query.strip()
         if len(query) > 200 or page < 1:
             raise ValueError('Неверные параметры списка.')
         filters = dict(subject_id=subject_id, grade=grade, quarter=quarter, track=track, state=state, query=query)
+        from app.modules.education.services.subject_options import objective_subjects
+        if school_kind or instruction_language or has_goals:
+            scoped = await objective_subjects(db, school_kind=school_kind, instruction_language=instruction_language,
+                                              grade=grade, has_goals=has_goals)
+            filters['allowed_subject_ids'] = [s.id for s in scoped]
         total = await Repo.count(db, **filters)
         pages = max(1, (total + 24) // 25)
         page = min(page, pages)
         rows = await Repo.rows(db, offset=(page - 1) * 25, limit=25, **filters)
+        filters.update(school_kind=school_kind, instruction_language=instruction_language, has_goals=has_goals)
         return dict(rows=rows, total=total, pages=pages, page=page, filters=filters)
 
     @staticmethod

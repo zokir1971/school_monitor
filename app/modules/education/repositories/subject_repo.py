@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.education.models import Subject
+from app.modules.education.services.subject_options import subject_order
 
 
 class SubjectRepo:
@@ -81,11 +82,7 @@ class SubjectRepo:
             .where(
                 Subject.is_active.is_(True),
             )
-            .order_by(
-                Subject.sort_order.asc(),
-                Subject.name_kz.asc(),
-                Subject.id.asc(),
-            )
+            .order_by(*subject_order())
         )
 
         result = await db.execute(stmt)
@@ -123,10 +120,7 @@ class SubjectRepo:
                 ),
                 Subject.is_active.is_(True),
             )
-            .order_by(
-                Subject.name_kz.asc(),
-                Subject.id.asc(),
-            )
+            .order_by(*subject_order())
         )
 
         result = await db.execute(

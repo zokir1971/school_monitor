@@ -15,6 +15,7 @@ from app.modules.assessment.models_learning_objective_reference import (
     LearningObjectiveProgram,
 )
 from app.modules.education.models import Subject
+from app.modules.education.services.subject_options import subject_order
 
 
 def _column(table: Table, name: str) -> ColumnElement[Any]:
@@ -32,9 +33,12 @@ class LearningObjectiveReferenceRepo:
         track: str = '',
         state: str = 'all',
         query: str = '',
+        allowed_subject_ids: list[int] | None = None,
     ) -> list[ColumnElement[bool]]:
         table = cast(Table, LearningObjective.__table__)
         clauses: list[ColumnElement[bool]] = []
+        if allowed_subject_ids is not None:
+            clauses.append(_column(table, 'subject_id').in_(allowed_subject_ids))
         if subject_id is not None:
             clauses.append(_column(table, 'subject_id') == subject_id)
         if grade is not None:
@@ -62,13 +66,9 @@ class LearningObjectiveReferenceRepo:
 
     @staticmethod
     async def subjects(db: AsyncSession) -> list[dict[str, Any]]:
-        table = cast(Table, Subject.__table__)
-        result = await db.execute(
-            select(_column(table, 'id'), _column(table, 'name_kz')).order_by(
-                _column(table, 'sort_order'), _column(table, 'name_kz'), _column(table, 'id'),
-            )
-        )
-        return [dict(row) for row in result.mappings()]
+        from app.modules.education.services.subject_options import catalogue
+        return [dict(id=s.id, name_kz=s.name_kz, name_ru=s.name_ru, category_id=s.category_id)
+                for s in await catalogue(db)]
 
     @staticmethod
     async def count(db: AsyncSession, **filters: Any) -> int:
@@ -92,13 +92,14 @@ class LearningObjectiveReferenceRepo:
                 _column(table, 'grade_level'), _column(table, 'education_track'),
                 _column(table, 'title_kz'), _column(table, 'title_ru'),
                 _column(table, 'is_active'), _column(table, 'program_id'),
-                _column(subjects, 'name_kz').label('subject_name'),
+                _column(subjects, 'name_kz').label('subject_name_kz'),
+                _column(subjects, 'name_ru').label('subject_name_ru'),
             ).select_from(
                 table.join(subjects, _column(table, 'subject_id') == _column(subjects, 'id'))
             ).where(
                 *LearningObjectiveReferenceRepo.filters(**filters)
             ).order_by(
-                _column(subjects, 'name_kz'), _column(table, 'grade_level'),
+                *subject_order(), _column(table, 'grade_level'),
                 _column(table, 'code'), _column(table, 'id'),
             ).offset(offset).limit(limit)
         )
@@ -132,7 +133,8 @@ class LearningObjectiveReferenceRepo:
         programs = cast(Table, LearningObjectiveProgram.__table__)
         result = await db.execute(
             select(
-                _column(subjects, 'name_kz').label('subject_name'),
+                _column(subjects, 'name_kz').label('subject_name_kz'),
+                _column(subjects, 'name_ru').label('subject_name_ru'),
                 _column(programs, 'title_kz').label('program_title'),
             ).select_from(
                 subjects.outerjoin(programs, and_(

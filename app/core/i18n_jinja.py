@@ -122,10 +122,8 @@ def install_i18n(environment):
 
     @pass_context
     def assessment_subject_name(context, obj):
-        def field(name):
-            return obj.get(name) if isinstance(obj, dict) else getattr(obj, name, None)
-        order = ("name_ru", "name_kz") if ui_language(context) == "ru" else ("name_kz", "name_ru")
-        return next((field(name) for name in (*order, "subject_name", "name") if field(name)), "ID " + str(field("id") or ""))
+        from app.modules.education.services.subject_options import subject_name
+        return subject_name(obj, ui_language(context))
 
     @pass_context
     def assessment_error(context, message):

@@ -101,11 +101,14 @@ async def school_page(request:Request,academic_year_start:int|None=None,plan_id:
     if not 2000<=year<=2100:raise HTTPException(400)
     lang=language(request,user);classes=await Repo.classes(db,sid,year)
     versions=await Repo.versions(db)
+    from app.modules.org.school_classification import effective
+    from app.modules.education.services.subject_options import school_kind_code
+    profile=(await effective(db,[sid],year)).get(sid)
     candidates={}
     for c in classes:
         families={}
         for v in versions:
-            if applicable(v,c)and(v.code not in families or v.revision>families[v.code].revision):families[v.code]=v
+            if applicable(v,c)and profile and school_kind_code(v.school_kind)==profile.school_kind and(v.code not in families or v.revision>families[v.code].revision):families[v.code]=v
         candidates[c.id]=list(families.values())
     plans=await Repo.plans(db,sid,[c.id for c in classes])
     selected=await Repo.plan(db,sid,plan_id)if plan_id else None

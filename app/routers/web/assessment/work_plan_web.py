@@ -50,18 +50,31 @@ def cursor(request,name='offset'):
 
 async def home_context(db,user,values=None,error=None,after=0):
     rows=await repo.list_owned(db,user.id,after)
-    subjects=await repo.subjects(db)
+    from app.modules.education.services.subject_options import for_user, current_year
+    try: year=int((values or {}).get('academic_year_start') or current_year())
+    except (TypeError, ValueError): year=current_year()
+    subjects=await for_user(db,user,year)
     return dict(user=user,values=values or {},error=error,subjects=subjects,subjects_by_id={s.id:s for s in subjects},
         scopes=await repo.scope_options(db,user),plans=rows[:20],after=after,
         next_after=rows[19].id if len(rows)>20 else None)
 
 async def render_index(request,db,user,values=None,error=None,status_code=200):
     context=await catalog.browse(db,user,request.query_params if values is None else values,language=resolve_language(request,user))
-    subjects=await repo.subjects(db)
+    all_subjects=await repo.subjects(db)
+    from app.modules.education.services.subject_options import for_user
+    from app.modules.assessment.models_work_plans import AssessmentWorkPlan as Plan
+    from sqlalchemy import select, and_, or_
+    current=await for_user(db,user)
+    scope_clauses=[and_(Plan.scope_kind==scope['kind'],getattr(Plan,scope['kind']+'_id')==scope['id'])
+                   for scope in context['scopes']]
+    owned=(await db.execute(select(Plan.subject_id,Plan.curriculum_subject_id).where(
+        Plan.created_by_user_id==user.id,or_(*scope_clauses) if scope_clauses else Plan.id<0))).all()
+    retained={sid for pair in owned for sid in pair}|{s.id for s in current}
+    subjects=[s for s in all_subjects if s.id in retained]
     params={k:v for k,v in dict(context['filters'],page=context['page']).items() if v not in (None,'')}
     def list_url(**changes):
         return str(request.url_for('assessment_work_plan_index'))+'?'+urlencode(dict(params,**changes))
-    context.update(user=user,subjects=subjects,subjects_by_id={s.id:s for s in subjects},list_url=list_url,
+    context.update(user=user,subjects=subjects,subjects_by_id={s.id:s for s in all_subjects},list_url=list_url,
                    return_query=urlencode(params),error=error,deleted=request.query_params.get('deleted')=='1')
     return response(request,'assessment/work_plans/index.html',context,status_code)
 

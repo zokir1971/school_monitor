@@ -106,9 +106,9 @@ class TeachingLoadService:
             )
         )
 
-        subjects = await SubjectRepo.get_active_all(
-            db
-        )
+        from app.modules.education.services.subject_options import school_subjects
+        selectable_subjects = await school_subjects(db, school_id, academic_year_start)
+        subjects = await SubjectRepo.get_active_all(db)
 
         teachers = await cls._list_active_teachers(
             db,
@@ -219,6 +219,7 @@ class TeachingLoadService:
 
             assignments=assignment_dtos,
             teacher_choices=build_teacher_choices(teachers, subjects, assignments),
+            subject_choices_by_class=selectable_subjects.by_class,
 
             classes=[
                 TeachingLoadClassDTO(
@@ -233,7 +234,7 @@ class TeachingLoadService:
                     id=cast(int, item.id),
                     name=cls._subject_name(item),
                 )
-                for item in subjects
+                for item in selectable_subjects
             ],
 
             teachers=[
@@ -296,6 +297,12 @@ class TeachingLoadService:
                 if offer.split_enabled:
                     raise TeachingLoadError("Предмет разделён на подгруппы. Назначьте учителей в разделе предметов "
                                             "класса.")
+
+            from app.modules.education.services.subject_options import school_subjects
+            allowed = await school_subjects(db, school_id, school_class.academic_year_start,
+                                           class_id=dto.school_class_id)
+            if dto.subject_id not in {s.id for s in allowed}:
+                raise TeachingLoadError("Предмет не входит в учебный план класса.")
 
             # =====================================================
             # SUBJECT
@@ -590,11 +597,9 @@ class TeachingLoadService:
         if subject is None:
             return "—"
 
-        return (
-            subject.name_kz
-            or subject.code
-            or str(subject.id)
-        )
+        from app.core.ui_locale_context import ui_locale
+        from app.modules.education.services.subject_options import subject_name
+        return subject_name(subject, ui_locale.get())
 
     @staticmethod
     def _teacher_name(

@@ -1516,7 +1516,7 @@ class TeacherQuestionBankService:
     ) -> TeacherQuestionBankCatalogPageDTO:
         """READY catalog: subject/class context, optional track/quarter/objective.
 
-        shared_ready selects the shared read scope, without author/teaching filters.
+        shared_ready reads READY items from all authors within the current educational scope.
         Fetch one lookahead row and return 20 cards; objective links are bulk-loaded
         only for visible cards. No total COUNT or per-card database queries.
         """
@@ -1540,6 +1540,18 @@ class TeacherQuestionBankService:
 
         if shared_ready:
             scope_rows = await TeacherQuestionBankRepo.list_ready_catalog_scope(db)
+            from app.modules.users.models import User
+            from app.modules.education.services.subject_options import for_user
+            from sqlalchemy import select
+            actor = await db.scalar(select(User).where(User.id == user_id))
+            if actor is None:
+                scope_rows = []
+            elif str(getattr(actor.role, 'value', actor.role)) in {'school_admin', 'school_staff', 'teacher'}:
+                choices = await for_user(db, actor, teaching_scope=True)
+                rank = {(row['subject_id'], row['grade_level']): i for i, row in enumerate(choices)}
+                scope_rows = sorted((row for row in scope_rows
+                    if (row.subject_id, row.grade_level) in rank),
+                    key=lambda row: rank[(row.subject_id, row.grade_level)])
         else:
             scope_rows = await TeacherQuestionBankRepo.list_teaching_scope(db, staff_member_id=staff_member_id)
 

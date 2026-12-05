@@ -1,3 +1,4 @@
+from app.modules.education.services.subject_options import subject_order
 from sqlalchemy import select,func
 from app.modules.education.models_study_plans import CurriculumVersion as Version,CurriculumVersionLine as Norm,SchoolStudyPlan as Plan,SchoolStudyPlanLine as Allocation
 from app.modules.education.models import SchoolClass,Subject,SchoolClassSubject
@@ -12,7 +13,7 @@ class StudyPlanRepo:
     @staticmethod
     async def norms(db,vid):return list((await db.scalars(select(Norm).where(Norm.version_id==vid).order_by(Norm.id))).all())
     @staticmethod
-    async def subjects(db):return list((await db.scalars(select(Subject).where(Subject.is_active.is_(True)).order_by(Subject.sort_order,Subject.id))).all())
+    async def subjects(db):return list((await db.scalars(select(Subject).where(Subject.is_active.is_(True)).order_by(*subject_order()))).all())
     @staticmethod
     async def classes(db,sid,year):return list((await db.scalars(select(SchoolClass).where(SchoolClass.school_id==sid,SchoolClass.academic_year_start==year,SchoolClass.is_active.is_(True)).order_by(SchoolClass.grade_level,SchoolClass.letter))).all())
     @staticmethod
