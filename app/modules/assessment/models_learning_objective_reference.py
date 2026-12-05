@@ -42,12 +42,21 @@ class LearningObjectiveFormulation(Base):
 
 class LearningObjectiveSource(Base):
     __tablename__ = 'learning_objective_sources'
-    __table_args__ = (UniqueConstraint('document_key', name='uq_lo_sources_document_key'),)
+    __table_args__ = (
+        UniqueConstraint('document_key', name='uq_lo_sources_document_key'),
+        CheckConstraint("source_kind IN ('order','methodological_guide')", name='ck_lo_source_kind'),
+        CheckConstraint("source_kind <> 'order' OR (order_number IS NOT NULL AND btrim(order_number) <> '' AND order_date IS NOT NULL AND edition_date IS NOT NULL)", name='ck_lo_source_order_metadata'),
+        CheckConstraint("academic_year_start IS NULL OR academic_year_start BETWEEN 2000 AND 2200", name='ck_lo_source_academic_year'),
+    )
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     document_key: Mapped[str] = mapped_column(String(150), nullable=False)
-    order_number: Mapped[str] = mapped_column(String(100), nullable=False)
-    order_date: Mapped[date] = mapped_column(Date, nullable=False)
-    edition_date: Mapped[date] = mapped_column(Date, nullable=False)
+    order_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    order_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    edition_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    source_kind: Mapped[str] = mapped_column(String(32), nullable=False, server_default=text("'order'"), default='order')
+    publisher_kz: Mapped[str | None] = mapped_column(Text)
+    publisher_ru: Mapped[str | None] = mapped_column(Text)
+    academic_year_start: Mapped[int | None] = mapped_column(Integer)
     title_kz: Mapped[str] = mapped_column(Text, nullable=False)
     title_ru: Mapped[str | None] = mapped_column(Text)
     file_key_kz: Mapped[str | None] = mapped_column(Text)
