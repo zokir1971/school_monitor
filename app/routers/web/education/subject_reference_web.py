@@ -71,6 +71,55 @@ async def subject_list(request: Request, q: str = '', state: str = 'all', page: 
                    'deleted': request.query_params.get('deleted') == '1'})
 
 
+
+@router.get('/assessment', name='super_subject_assessment_policy')
+async def assessment_policy_page(request: Request, q: str='', category_id: str='', assessment_state: str='all',
+                                 db: AsyncSession=Depends(get_db), user=Depends(require_roles(UserRole.SUPERUSER))):
+    from app.modules.education.services import subject_assessment_policy as policy
+    try:
+        values=policy.filters(q,category_id,assessment_state)
+        data=await policy.page(db,values)
+    except ValueError as error:
+        raise HTTPException(400,str(error)) from error
+    return show_assessment_policy(request,user,data)
+
+
+def show_assessment_policy(request,user,data,error=None,status_code=200):
+    token=request.cookies.get(COOKIE,'')
+    if len(token)!=64:
+        token=secrets.token_hex(32)
+    response=render(templates,request,'super/education/subjects/assessment_policy.html',
+                    dict(user=user,**data,csrf=token,error=error,saved=request.query_params.get('saved')=='1'))
+    response.status_code=status_code
+    response.headers['Cache-Control']='no-store'
+    response.set_cookie(COOKIE,token,httponly=True,samesite='lax',secure=request.url.scheme=='https',path=COOKIE_PATH,max_age=86400)
+    return response
+
+
+@router.post('/assessment', name='super_subject_assessment_policy_save')
+async def assessment_policy_save(request: Request, db: AsyncSession=Depends(get_db),
+                                 user=Depends(require_roles(UserRole.SUPERUSER))):
+    from app.modules.education.services import subject_assessment_policy as policy
+    form=await request.form(max_fields=4100)
+    check_csrf(request,form)
+    try:
+        values=policy.filters(form.get('q',''),form.get('category_id',''),form.get('assessment_state','all'))
+        await policy.save(db,values,form.getlist('row_ids'),form.getlist('enabled_ids'),str(form.get('snapshot','')))
+        await db.commit()
+    except ValueError as error:
+        await db.rollback()
+        await SubjectReferenceRepo.refresh_user_after_rollback(db,user)
+        try:
+            values=policy.filters(form.get('q',''),form.get('category_id',''),form.get('assessment_state','all'))
+            data=await policy.page(db,values)
+        except ValueError:
+            raise HTTPException(400,str(error)) from error
+        return show_assessment_policy(request,user,data,str(error),409 if isinstance(error,policy.PolicyConflict) else 400)
+    return RedirectResponse(request.url_for('super_subject_assessment_policy').include_query_params(
+        q=values['q'],category_id=values['category_id'] if values['category_id'] is not None else '',
+        assessment_state=values['assessment_state'],saved='1'),status_code=303)
+
+
 @router.get('/create', name='super_subject_reference_create_page')
 async def create_page(request: Request, db: AsyncSession = Depends(get_db),
                       user=Depends(require_roles(UserRole.SUPERUSER))):

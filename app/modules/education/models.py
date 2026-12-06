@@ -72,6 +72,10 @@ class Subject(Base):
         primary_key=True,
     )
 
+    assessment_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sa_text("false")
+    )
+
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey('subject_categories.id', name='fk_subjects_category_id', ondelete='RESTRICT'),
         nullable=True, index=True,

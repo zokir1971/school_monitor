@@ -4,6 +4,7 @@
 {% block content %}
 <div class="subject-reference">
   <p><a class="sr-back" href="{{ url_for('super_subject_categories') }}" data-sm-action="nav">{{ _('Санаттар / Категории предметов →') }}</a></p>
+  <p><a class="sr-button" href="{{ url_for('super_subject_assessment_policy') }}" data-sm-action="nav">{{ 'Предметы оценивания →' if ui_language()=='ru' else 'Бағалау пәндері →' }}</a></p>
   <header class="sr-heading"><div><h1>{{ _('Пәндер анықтамалығы') }}</h1><p>{{ _('Глобальный справочник предметов для всех школ') }}</p></div>
     <a class="sr-button" href="{{ url_for('super_subject_reference_create_page') }}" data-sm-action="primary">{{ _('+ Пән қосу / Добавить предмет') }}</a>
   </header>
@@ -26,12 +27,12 @@
   </form>
   <p class="sr-total">{{ _('Пәндер / Предметов:') }} <strong>{{ page.total }}</strong></p>
   <div class="sr-table-wrap"><table class="sr-table">
-    <thead><tr><th>{{ _('Код') }}</th><th>{{ _('Санат / Категория') }}</th><th>{{ _('Атауы KZ') }}</th><th>{{ _('Название RU') }}</th><th>{{ _('Күйі / Статус') }}</th><th>{{ _('Реті / Порядок') }}</th><th>{{ _('Әрекет / Действие') }}</th></tr></thead>
+    <thead><tr><th>{{ _('Код') }}</th><th>{{ _('Санат / Категория') }}</th><th>{{ _('Атауы KZ') }}</th><th>{{ _('Название RU') }}</th><th>{{ _('Күйі / Статус') }}</th><th>{{ 'Оценивание' if ui_language()=='ru' else 'Бағалау' }}</th><th>{{ _('Реті / Порядок') }}</th><th>{{ _('Әрекет / Действие') }}</th></tr></thead>
     <tbody>{% for subject in page.rows %}<tr>
       <td><code>{{ subject.code }}</code></td><td>{% set cat = category_by_id.get(subject.category_id) %}{{ assessment_subject_name(cat) if cat else _('Требуется настройка') }}{% if not subject.curriculum_role %}<small> {{ _('· Проверьте правила преподавания') }}</small>{% endif %}</td><td>{{ subject.name_kz }}</td><td>{{ subject.name_ru or '—' }}</td>
       <td>{% if subject.is_active %}<span class="sr-badge sr-active">{{ _('Белсенді / Активен') }}</span>{% else %}<span class="sr-badge sr-inactive">{{ _('Белсенді емес / Неактивен') }}</span>{% endif %}</td>
-      <td>{{ subject.sort_order }}</td><td><div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center"><a class="sr-edit" href="{{ url_for('super_subject_reference_edit_page', subject_id=subject.id) }}" data-sm-action="edit">{{ _('Өзгерту / Редактировать') }}</a><a href="{{ request.url_for('super_subject_reference_delete_page', subject_id=subject.id) }}" style="color:#b42318" data-sm-action="danger">{{ _('Жою / Удалить') }}</a></div></td>
-    </tr>{% else %}<tr><td colspan="7" class="sr-empty">{{ _('Пәндер табылмады / Предметы не найдены.') }}</td></tr>{% endfor %}</tbody>
+      <td>{{ ('Включено' if ui_language()=='ru' else 'Қосылған') if subject.assessment_enabled else ('Выключено' if ui_language()=='ru' else 'Өшірілген') }}</td><td>{{ subject.sort_order }}</td><td><div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center"><a class="sr-edit" href="{{ url_for('super_subject_reference_edit_page', subject_id=subject.id) }}" data-sm-action="edit">{{ _('Өзгерту / Редактировать') }}</a><a href="{{ request.url_for('super_subject_reference_delete_page', subject_id=subject.id) }}" style="color:#b42318" data-sm-action="danger">{{ _('Жою / Удалить') }}</a></div></td>
+    </tr>{% else %}<tr><td colspan="8" class="sr-empty">{{ _('Пәндер табылмады / Предметы не найдены.') }}</td></tr>{% endfor %}</tbody>
   </table></div>
   <nav class="sr-pagination" aria-label="{{ _('Страницы справочника') }}">
     {% if previous_url %}<a class="sr-button sr-secondary" href="{{ previous_url }}" data-sm-action="nav" data-sm-back="true">{{ _('← Алдыңғы / Назад') }}</a>{% endif %}

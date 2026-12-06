@@ -45,3 +45,5 @@ from app.modules.education.models_home_education import HomeEducation,HomeStudyP
 from app.modules.education.models_home_education import HomeTeacherAssignment
 
 from app.modules.users.models_school_admin_access import SchoolAdminAccessEvent
+
+from app.modules.planning.models_data_maintenance import PlanningDataOperation, PlanningDataOperationItem

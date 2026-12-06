@@ -35,7 +35,9 @@ async def period_bounds(db,session_id):
     return (await db.execute(q)).one()
 
 async def prepared_plans(db,owner_id):
-    return list((await db.execute(select(Plan).where(Plan.created_by_user_id==owner_id,Plan.status=='prepared').order_by(Plan.id.desc()).limit(100))).scalars())
+    return list((await db.execute(select(Plan).where(Plan.created_by_user_id==owner_id,Plan.status=='prepared',
+        Plan.subject_id.in_(select(Subject.id).where(Subject.is_active.is_(True),Subject.assessment_enabled.is_(True))),
+        Plan.curriculum_subject_id.in_(select(Subject.id).where(Subject.is_active.is_(True),Subject.assessment_enabled.is_(True)))).order_by(Plan.id.desc()).limit(100))).scalars())
 
 async def recent(db,owner_id):
     return list((await db.execute(select(Session).where(Session.owner_id==owner_id).order_by(Session.id.desc()).limit(30))).scalars())

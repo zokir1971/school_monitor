@@ -201,6 +201,9 @@ class ManualAssessmentService:
                 "немесе белсенді емес."
             )
 
+        from app.modules.assessment.services.subject_eligibility import require_enabled
+        await require_enabled(db, [dto.subject_id])
+
         # =====================================================
         # CAMPAIGN
         # =====================================================

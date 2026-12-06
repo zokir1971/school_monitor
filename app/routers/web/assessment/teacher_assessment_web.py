@@ -1049,14 +1049,10 @@ async def teacher_assessment_create_page(
     # SUBJECTS
     # =====================================================
 
-    subjects = (
-        await SubjectRepo.get_active_by_ids(
-            db,
-            subject_ids=subject_ids,
-        )
-        if subject_ids
-        else []
-    )
+    from app.modules.education.services.subject_options import school_subjects
+    choices = await school_subjects(db,school_id,selected_year,
+                                   staff_member_id=teacher_staff_member_id,assessment_only=True)
+    subjects = [subject for subject in choices if subject.id in subject_ids]
 
     # =====================================================
     # CLASSES
@@ -1124,6 +1120,9 @@ async def teacher_assessment_create_page(
                 assignment.school_class_id
                 not in allowed_class_ids
         ):
+            continue
+
+        if assignment.subject_id not in choices.by_class.get(str(assignment.school_class_id),[]):
             continue
 
         subject_class_map.setdefault(
@@ -1519,6 +1518,12 @@ async def teacher_assessment_create(
                     invalid_year_classes
                 )
             )
+
+        from app.modules.education.services.subject_options import school_subjects
+        choices = await school_subjects(db,school_id,selected_year,class_ids=school_class_ids,
+                                       staff_member_id=teacher_staff_member_id,assessment_only=True)
+        if any(subject_id not in choices.by_class.get(str(cid),[]) for cid in school_class_ids):
+            raise ValueError('Предмет недоступен для нового оценивания в выбранных классах. / Таңдалған сыныптарда пән бойынша жаңа бағалау қолжетімсіз.')
 
         # =================================================
         # OBJECTIVES

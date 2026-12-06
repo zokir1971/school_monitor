@@ -26,6 +26,8 @@ async def page(request,db,user,error=None,values=None):
                    filter_region_id=None,filter_district_id=None,filter_school_id=None,filter_governance='',scope_kind=None)
     if chosen:
         first=await works.own(db,user,integer(chosen,1,2147483647))
+        from app.modules.assessment.services.subject_eligibility import require_enabled
+        await require_enabled(db,[first.subject_id,first.curriculum_subject_id],WorkPlanError)
         if first.status!='prepared':raise WorkPlanError('Сначала подготовьте комплект. / Алдымен жинақты дайындаңыз.')
         # A plan opened from search remains selectable even outside the latest 100.
         if not any(p.id==first.id for p in plans):plans.insert(0,first)

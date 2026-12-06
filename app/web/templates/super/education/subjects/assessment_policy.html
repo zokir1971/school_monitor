@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% set ru=ui_language()=='ru' %}
+{% block title %}{{ 'Предметы оценивания' if ru else 'Бағалау пәндері' }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static',path='css/education/subject_reference.css') }}"><link rel="stylesheet" href="{{ url_for('static',path='css/education/subject_assessment_policy.css') }}">{% endblock %}
+{% block content %}
+<div class="subject-reference assessment-policy">
+<p><a href="{{ url_for('super_subject_reference_list') }}" data-sm-action="nav">{{ '← Справочник предметов' if ru else '← Пәндер анықтамалығы' }}</a></p>
+<h1>{{ 'Предметы оценивания' if ru else 'Бағалау пәндері' }}</h1>
+<p>{{ 'Отметьте предметы для создания новых бумажных и онлайн-оцениваний. Школы дополнительно учитывают свой учебный план, а учителя — назначения.' if ru else 'Жаңа қағаз және онлайн бағалауға арналған пәндерді белгілеңіз. Мектептер өз оқу жоспарын, мұғалімдер тағайындауларын қосымша ескереді.' }}</p>
+<p>{{ 'Отключение не закрывает уже созданные работы, ввод результатов и аналитику. Активность предмета в учебном справочнике и его часы не меняются.' if ru else 'Өшіру бұрын құрылған жұмыстарды, нәтижелер енгізуді және талдауды жаппайды. Пәннің анықтамалықтағы белсенділігі мен сағаттары өзгермейді.' }}</p>
+{% if saved %}<p class="sr-message sr-success" role="status">{{ 'Настройки сохранены.' if ru else 'Баптаулар сақталды.' }}</p>{% endif %}
+{% if error %}<p class="sr-message" role="alert">{{ error }}</p>{% endif %}
+<form method="get" class="sr-filters" action="{{ url_for('super_subject_assessment_policy') }}">
+<label>{{ 'Поиск' if ru else 'Іздеу' }}<input type="search" name="q" value="{{ filters.q }}" maxlength="200" placeholder="{{ 'Название или код' if ru else 'Атауы немесе коды' }}"></label>
+<label>{{ 'Образовательная область' if ru else 'Білім саласы' }}<select name="category_id"><option value="">{{ 'Все области' if ru else 'Барлық салалар' }}</option><option value="0" {% if filters.category_id==0 %}selected{% endif %}>{{ 'Без категории' if ru else 'Санатсыз' }}</option>{% for c in categories %}<option value="{{ c.id }}" {% if filters.category_id==c.id %}selected{% endif %}>{{ assessment_subject_name(c) }}</option>{% endfor %}</select></label>
+<label>{{ 'Оценивание' if ru else 'Бағалау' }}<select name="assessment_state">{% for value,rr,kk in [('all','Все предметы','Барлық пәндер'),('enabled','Включено','Қосылған'),('disabled','Выключено','Өшірілген')] %}<option value="{{ value }}" {% if filters.assessment_state==value %}selected{% endif %}>{{ rr if ru else kk }}</option>{% endfor %}</select></label>
+<button type="submit" data-sm-action="primary">{{ 'Показать' if ru else 'Көрсету' }}</button><a href="{{ url_for('super_subject_assessment_policy') }}" data-sm-action="nav">{{ 'Сбросить фильтры' if ru else 'Сүзгілерді тазарту' }}</a>
+</form>
+<form method="post" action="{{ url_for('super_subject_assessment_policy_save') }}" data-assessment-policy>
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="snapshot" value="{{ snapshot }}"><input type="hidden" name="q" value="{{ filters.q }}"><input type="hidden" name="category_id" value="{{ filters.category_id if filters.category_id is not none else '' }}"><input type="hidden" name="assessment_state" value="{{ filters.assessment_state }}">
+<div class="policy-actions"><span>{{ 'Показано:' if ru else 'Көрсетілгені:' }} {{ total }} · {{ 'Отмечено:' if ru else 'Белгіленгені:' }} <strong data-policy-selected>{{ enabled }}</strong></span><button type="button" data-policy-check="1" data-sm-action="nav">{{ 'Отметить показанные' if ru else 'Көрсетілгендерді белгілеу' }}</button><button type="button" data-policy-check="0" data-sm-action="nav">{{ 'Снять отметки показанных' if ru else 'Көрсетілгендердің белгісін алу' }}</button><button type="submit" data-sm-action="primary">{{ 'Сохранить изменения' if ru else 'Өзгерістерді сақтау' }}</button></div>
+<p>{{ 'Сохраняются только показанные строки. Примените фильтр перед массовым выбором; изменение фильтра не сохраняет отметки.' if ru else 'Тек көрсетілген жолдар сақталады. Жаппай таңдаудан бұрын сүзгіні қолданыңыз; сүзгіні өзгерту белгілерді сақтамайды.' }}</p>
+<div class="sr-table-wrap"><table class="sr-table"><thead><tr><th>{{ 'Оценивание' if ru else 'Бағалау' }}</th><th>{{ 'Предмет' if ru else 'Пән' }}</th><th>{{ 'Образовательная область' if ru else 'Білім саласы' }}</th><th>{{ 'В справочнике' if ru else 'Анықтамалықта' }}</th></tr></thead><tbody>
+{% for subject in rows %}<tr><td><input type="hidden" name="row_ids" value="{{ subject.id }}"><input type="checkbox" name="enabled_ids" value="{{ subject.id }}" {% if subject.assessment_enabled %}checked{% endif %} aria-label="{{ assessment_subject_name(subject) }}"></td><td><strong>{{ assessment_subject_name(subject) }}</strong><small>#{{ subject.id }} · {{ subject.code }}</small></td><td>{% set c=category_by_id.get(subject.category_id) %}{{ assessment_subject_name(c) if c else ('Без категории' if ru else 'Санатсыз') }}</td><td>{{ ('Активен' if ru else 'Белсенді') if subject.is_active else ('Неактивен: недоступен для новых работ' if ru else 'Белсенді емес: жаңа жұмысқа қолжетімсіз') }}</td></tr>{% else %}<tr><td colspan="4">{{ 'Предметы не найдены.' if ru else 'Пәндер табылмады.' }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if rows %}<div class="policy-actions"><button type="submit" data-sm-action="primary">{{ 'Сохранить изменения' if ru else 'Өзгерістерді сақтау' }}</button></div>{% endif %}
+</form></div>
+<script defer src="{{ url_for('static',path='js/education/subject_assessment_policy.js') }}?v=423"></script>
+{% endblock %}

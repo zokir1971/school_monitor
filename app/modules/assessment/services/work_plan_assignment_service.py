@@ -11,6 +11,8 @@ has_assignments = repo.has_assignments
 
 async def preview(db, user, plan_id, year, class_ids, lock=False):
     plan = await works.own(db,user,plan_id,lock)
+    from app.modules.assessment.services.subject_eligibility import require_enabled
+    await require_enabled(db, [plan.subject_id,plan.curriculum_subject_id], WorkPlanError)
     if plan.status != 'prepared': raise WorkPlanError('Сначала проверьте и подготовьте комплект.')
     title_values({'title_kk':plan.title_kk or '', 'title_ru':plan.title_ru or ''},plan.language_policy)
     year = integer(year,2000,2100)

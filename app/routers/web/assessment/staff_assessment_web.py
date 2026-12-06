@@ -509,7 +509,7 @@ async def staff_assessment_create_page(
     # =====================================================
 
     subjects = (
-        await subject_options.school_subjects(db, school_id, selected_year)
+        await subject_options.school_subjects(db, school_id, selected_year, assessment_only=True)
     )
 
     # =====================================================
@@ -696,7 +696,9 @@ async def staff_assessment_create(
         )
 
         selected_year = int(form.get("academic_year_start") or _academic_year_start())
-        allowed_subjects = await subject_options.school_subjects(db, school_id, selected_year)
+        from app.modules.assessment.services.subject_eligibility import require_enabled
+        await require_enabled(db, [subject_id])
+        allowed_subjects = await subject_options.school_subjects(db, school_id, selected_year, assessment_only=True)
         if subject_id not in {s.id for s in allowed_subjects}:
             raise ValueError("Предмет не входит в учебные планы школы.")
 
@@ -822,7 +824,7 @@ async def staff_assessment_create(
             )
 
         class_subjects = await subject_options.school_subjects(
-            db, school_id, selected_year, class_ids=school_class_ids)
+            db, school_id, selected_year, class_ids=school_class_ids, assessment_only=True)
         if any(subject_id not in class_subjects.by_class.get(str(cid), []) for cid in school_class_ids):
             raise ValueError("Предмет недоступен для одного из выбранных классов.")
 
@@ -991,7 +993,7 @@ async def staff_assessment_create(
         # =================================================
 
         subjects = (
-            await subject_options.school_subjects(db, school_id, selected_year)
+            await subject_options.school_subjects(db, school_id, selected_year, assessment_only=True)
         )
 
         classes = (

@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}{{ tr('school_title' if kind=='school_reset' else 'super_title') }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static',path='css/planning/data_maintenance.css') }}?v=425">{% endblock %}
+{% block content %}
+<div class="maintenance-page">
+<header class="maintenance-header"><h1>{{ tr('school_title' if kind=='school_reset' else 'super_title') }}</h1><a class="btn btn-outline" href="/dashboards">{{ tr('back') }}</a></header>
+<p>{{ tr('school_help' if kind=='school_reset' else 'super_help') }}</p>
+<p class="maintenance-note">{{ tr('preserved') }} {{ tr('retention') }}</p>
+{% if error %}<div role="alert" class="maintenance-alert">{{ tr(error) }}</div>{% endif %}
+{% if allowed %}
+<section class="maintenance-card">
+<form method="get" class="maintenance-filters">
+<label>{{ tr('year') }}<select name="year">{% if kind=='archive_delete' %}<option value="all" {% if year=='all' %}selected{% endif %}>{{ tr('all_years') }}</option>{% endif %}{% for y in years %}<option value="{{ y }}" {% if year==y %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></label>
+{% if kind=='archive_delete' %}<label>{{ tr('search') }}<input name="q" value="{{ q }}" maxlength="120"></label>{% endif %}
+<button class="btn btn-outline" type="submit">{{ tr('filter') }}</button>
+</form>
+<form action="{{ url_for('planning_data_preview') }}" method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="year" value="{{ year }}">
+{% if kind=='archive_delete' %}
+<div class="maintenance-options"><label><input type="radio" name="selection" value="selected" checked> {{ tr('selected') }}</label><label><input type="radio" name="selection" value="all"> {{ tr('all') }}</label></div>
+<p class="maintenance-small">{{ tr('all_selected_notice') }}</p>
+{% endif %}
+<div class="maintenance-scroll"><table><thead><tr>{% if kind=='archive_delete' %}<th aria-label="{{ tr('selected') }}"></th>{% endif %}<th>{{ tr('school') }}</th><th>{{ tr('year') }}</th><th>{{ tr('plan') }}</th><th>{{ tr('status') }}</th></tr></thead>
+<tbody>{% for p in plans %}<tr>{% if kind=='archive_delete' %}<td><input type="checkbox" name="plan_ids" value="{{ p.id }}" aria-label="{{ tr('plan') }} {{ p.id }} · {{ p.school_name }} · {{ p.academic_year }}"></td>{% endif %}<td>#{{ p.school_id }} · {{ p.school_name }}</td><td>{{ p.academic_year }}</td><td>#{{ p.id }}</td><td>{{ tr(p.status) }}</td></tr>{% else %}<tr><td colspan="5">{{ tr('empty') }}</td></tr>{% endfor %}</tbody></table></div>
+<p class="maintenance-small">{{ tr('preview_help') }}</p><button class="btn btn-primary" type="submit" {% if not years %}disabled{% endif %}>{{ tr('preview') }}</button>
+</form></section>
+{% endif %}
+{% if history %}<section class="maintenance-card"><h2>{{ tr('history') }}</h2><div class="maintenance-scroll"><table><thead><tr><th>{{ tr('created') }}</th><th>{{ tr('operation') }}</th><th>{{ tr('year') }}</th><th>{{ tr('status') }}</th><th></th></tr></thead><tbody>{% for op in history %}<tr><td>{{ when(op.created_at) }}</td><td>{{ tr('school_title' if op.kind=='school_reset' else 'super_title') }}{% if op.school_id %} · #{{ op.school_id }}{% endif %} · user #{{ op.actor_user_id }}</td><td>{{ tr('all_years') if op.academic_year=='all' else op.academic_year }}</td><td>{{ tr('expired_state' if op.state=='expired' else op.state) }}</td><td><a class="btn btn-outline" href="{{ url_for('planning_data_operation',oid=op.id) }}">{{ tr('open') }}</a></td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+</div>
+{% endblock %}

@@ -53,7 +53,7 @@ async def home_context(db,user,values=None,error=None,after=0):
     from app.modules.education.services.subject_options import for_user, current_year
     try: year=int((values or {}).get('academic_year_start') or current_year())
     except (TypeError, ValueError): year=current_year()
-    subjects=await for_user(db,user,year)
+    subjects=await for_user(db,user,year,assessment_only=True)
     return dict(user=user,values=values or {},error=error,subjects=subjects,subjects_by_id={s.id:s for s in subjects},
         scopes=await repo.scope_options(db,user),plans=rows[:20],after=after,
         next_after=rows[19].id if len(rows)>20 else None)
@@ -64,7 +64,7 @@ async def render_index(request,db,user,values=None,error=None,status_code=200):
     from app.modules.education.services.subject_options import for_user
     from app.modules.assessment.models_work_plans import AssessmentWorkPlan as Plan
     from sqlalchemy import select, and_, or_
-    current=await for_user(db,user)
+    current=await for_user(db,user,assessment_only=True)
     scope_clauses=[and_(Plan.scope_kind==scope['kind'],getattr(Plan,scope['kind']+'_id')==scope['id'])
                    for scope in context['scopes']]
     owned=(await db.execute(select(Plan.subject_id,Plan.curriculum_subject_id).where(

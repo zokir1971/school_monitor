@@ -50,6 +50,7 @@ class SubjectReferenceRow:
     updated_at: datetime
     category_id: int | None = None
     curriculum_role: str | None = None
+    assessment_enabled: bool = False
 
 
 @dataclass(frozen=True, slots=True)

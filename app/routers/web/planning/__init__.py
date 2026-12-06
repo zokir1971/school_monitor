@@ -24,3 +24,6 @@ router.include_router(archive_web_router)
 
 from .content_language_web import router as content_language_router
 router.include_router(content_language_router)
+
+from .data_maintenance_web import router as data_maintenance_router
+router.include_router(data_maintenance_router)

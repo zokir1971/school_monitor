@@ -29,9 +29,11 @@ async def create(db,user,values):
     options=await repo.scope_options(db,user)
     scope=next((r for r in options if r['value']==values.get('scope')),None)
     if scope is None: raise WorkPlanError('Выберите доступную область проведения.')
+    from app.modules.assessment.services.subject_eligibility import require_enabled
+    await require_enabled(db, [params.subject_id,params.curriculum_subject_id], WorkPlanError)
     from app.modules.education.services.subject_options import for_user
     selection_year=integer(values.get('academic_year_start'),2000,2100)
-    subjects={s.id:s for s in await for_user(db,user,selection_year,grade=params.participant_grade)}
+    subjects={s.id:s for s in await for_user(db,user,selection_year,grade=params.participant_grade,assessment_only=True)}
     available=set(subjects)
     if params.subject_id not in available or params.curriculum_subject_id not in available:
         raise WorkPlanError('Выберите действующий предмет.')

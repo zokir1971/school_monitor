@@ -44,9 +44,17 @@ logger = logging.getLogger(__name__)
 async def lifespan(_app: FastAPI):
     logger.info("Application startup...")
 
+    # Durable planning maintenance queue (stage425).
+    import asyncio
+    from contextlib import suppress
+    from app.modules.planning.services.data_maintenance_worker import loop
+    maintenance_task = asyncio.create_task(loop())
     try:
         yield
     finally:
+        maintenance_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await maintenance_task
         from app.core.report_pdf_renderer import close_report_pdf_renderer
         await close_report_pdf_renderer()
         logger.info("Application shutdown...")
@@ -61,6 +69,7 @@ app = FastAPI(lifespan=lifespan)
 setup_report_verify_registry()
 
 from app.modules.statistics.activity_tracking import SchoolActivityMiddleware
+
 app.add_middleware(SchoolActivityMiddleware)
 app.add_middleware(AuthRedirectMiddleware)
 app.add_middleware(UILanguageMiddleware)
@@ -77,7 +86,6 @@ app.mount(
     StaticFiles(directory=BASE_DIR / "web" / "static"),
     name="static",
 )
-
 
 if settings.use_local_storage:
     app.mount(
@@ -115,6 +123,7 @@ from app.core.staff_i18n import is_staff_request, staff_validation_response
 from app.core.planning_i18n import is_planning_request, planning_validation_response
 from app.core.execution_i18n import is_execution_request, execution_validation_response
 from app.core.reports_i18n import reports_http_exception_handler, is_reports_request, reports_validation_response
+
 app.add_exception_handler(StarletteHTTPException, reports_http_exception_handler)
 
 uvicorn_logger = logging.getLogger("uvicorn.error")
@@ -141,12 +150,15 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         return assessment_validation_response(request, exc.errors())
     return JSONResponse(status_code=422, content={"detail": exc.errors()})
 
+
 # Validate flags at startup and retain localized feature errors outside legacy handlers.
 from app.core.feature_flags import get_features
 from app.core.feature_access import FeatureUnavailable, unavailable_response
+
 get_features()
 app.add_exception_handler(FeatureUnavailable, unavailable_response)
 
 # Opt-in local navigation profiling; disabled unless explicitly enabled.
 from app.core.planning_profile import install_planning_profile
+
 install_planning_profile(app)

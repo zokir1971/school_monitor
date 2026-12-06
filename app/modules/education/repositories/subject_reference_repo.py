@@ -44,7 +44,7 @@ class SubjectReferenceRepo:
             limit: int, category_id: int | None = None) -> list[SubjectReferenceRow]:
         c = _columns()
         result = await db.execute(select(c.id, c.code, c.name_kz, c.name_ru, c.is_active,
-                                         c.sort_order, c.created_at, c.updated_at, c.category_id, c.curriculum_role)
+                                         c.sort_order, c.created_at, c.updated_at, c.category_id, c.curriculum_role, c.assessment_enabled)
                                   .where(*_filters(query, state, category_id))
                                   .order_by(*subject_order())
                                   .offset(offset).limit(limit))
@@ -55,7 +55,7 @@ class SubjectReferenceRepo:
         c = _columns()
         statement = select(
             c.id, c.code, c.name_kz, c.name_ru, c.is_active, c.sort_order, c.created_at, c.updated_at, c.category_id,
-            c.curriculum_role) \
+            c.curriculum_role, c.assessment_enabled) \
             .where(c.id == subject_id)
         if lock:
             statement = statement.with_for_update()

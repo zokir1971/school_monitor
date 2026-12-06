@@ -1547,13 +1547,17 @@ class TeacherQuestionBankService:
             if actor is None:
                 scope_rows = []
             elif str(getattr(actor.role, 'value', actor.role)) in {'school_admin', 'school_staff', 'teacher'}:
-                choices = await for_user(db, actor, teaching_scope=True)
+                choices = await for_user(db, actor, teaching_scope=True,assessment_only=True)
                 rank = {(row['subject_id'], row['grade_level']): i for i, row in enumerate(choices)}
                 scope_rows = sorted((row for row in scope_rows
                     if (row.subject_id, row.grade_level) in rank),
                     key=lambda row: rank[(row.subject_id, row.grade_level)])
         else:
             scope_rows = await TeacherQuestionBankRepo.list_teaching_scope(db, staff_member_id=staff_member_id)
+
+        from app.modules.assessment.services.subject_eligibility import enabled_ids
+        allowed_subject_ids = await enabled_ids(db, [row.subject_id for row in scope_rows])
+        scope_rows = [row for row in scope_rows if row.subject_id in allowed_subject_ids]
 
         teaching_scope = [
             cls._build_teaching_scope_dto(row)

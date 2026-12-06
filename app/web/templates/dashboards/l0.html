@@ -22,6 +22,13 @@
   {% set subject_card_role = user.role.value if user.role is not string else user.role %}
 
   <div class="card-grid">
+    {% if role == 'superuser' %}
+    <a class="card" href="{{ url_for('super_planning_archive_cleanup') }}"><div class="card__inner"><div class="card__top"><div class="card__icon">🧹</div></div>
+    <h3 class="card__title">{{ 'Очистка архивов ВШК' if ui_language()=='ru' else 'МІБ мұрағаттарын тазалау' }}</h3>
+    <p class="card__desc">{{ 'Удаление архивных планов и файлов завершённых учебных лет.' if ui_language()=='ru' else 'Аяқталған оқу жылдарының мұрағаттық жоспарлары мен файлдарын жою.' }}</p>
+    <div class="card__footer"><span>{{ 'Открыть' if ui_language()=='ru' else 'Ашу' }}</span><span class="card__arrow">→</span></div></div></a>
+    {% endif %}
+
 
 
 {% with unified_access_card=true %}{% include 'components/access_recovery_card.html' %}{% endwith %}

@@ -146,7 +146,7 @@ def choose_rows(classes, versions, plans, allocations, norms, school_kind):
 
 
 async def school_subjects(db, school_id, year, *, class_id=None, staff_member_id=None,
-                          preserve_ids=(), grade=None, teaching_scope=False, class_ids=None):
+                          preserve_ids=(), grade=None, teaching_scope=False, class_ids=None, assessment_only=False):
     if not school_id or not 2000 <= int(year) <= 2100:
         raise ValueError('Неверная школа или учебный год.')
     classes_query = select(SchoolClass).where(
@@ -193,7 +193,11 @@ async def school_subjects(db, school_id, year, *, class_id=None, staff_member_id
         staff = await db.scalar(select(Staff.id).where(
             Staff.id == staff_member_id, Staff.school_id == school_id, Staff.is_active.is_(True)))
         if staff is None:
-            return []
+            if teaching_scope:
+                return []
+            empty = SubjectChoices()
+            empty.by_class = {str(c.id): [] for c in classes}
+            return empty
         standard = (await db.execute(select(SchoolClassSubjectTeacher.school_class_id,
                                            SchoolClassSubjectTeacher.subject_id).where(
             SchoolClassSubjectTeacher.school_id == school_id,
@@ -228,9 +232,11 @@ async def school_subjects(db, school_id, year, *, class_id=None, staff_member_id
     for cid, sid, component, order in rows:
         rank[sid] = min(rank.get(sid, (2, 10**12)), (component == 'variable', order))
     # Only callers with previously validated historical ownership may preserve IDs.
-    subjects = list((await db.scalars(select(Subject).where(
-        (Subject.id.in_(rank) & Subject.is_active.is_(True)) | Subject.id.in_(set(preserve_ids))
-    ).order_by(*subject_order()))).all())
+    subject_query = select(Subject).where(
+        (Subject.id.in_(rank) & Subject.is_active.is_(True)) | Subject.id.in_(set(preserve_ids)))
+    if assessment_only:
+        subject_query = subject_query.where(Subject.assessment_enabled.is_(True))
+    subjects = list((await db.scalars(subject_query.order_by(*subject_order()))).all())
     categories = dict((await db.execute(select(SubjectCategory.id, SubjectCategory.sort_order))).all())
     ordered = sorted(subjects, key=lambda s: (rank.get(s.id, (2, 10**12))[0],
         categories.get(s.category_id, 10000), rank.get(s.id, (2, 10**12))[1],
@@ -258,10 +264,10 @@ async def school_subjects(db, school_id, year, *, class_id=None, staff_member_id
 
 
 
-async def for_user(db, user, year=None, *, grade=None, teaching_scope=False):
+async def for_user(db, user, year=None, *, grade=None, teaching_scope=False, assessment_only=False):
     role = str(getattr(user.role, 'value', user.role))
     if role not in {'school_admin', 'school_staff', 'teacher'}:
-        return [s for s in await catalogue(db) if s.is_active]
+        return [s for s in await catalogue(db) if s.is_active and (not assessment_only or s.assessment_enabled)]
     sid = getattr(user, 'school_id', None)
     if not sid:
         return []
@@ -273,4 +279,4 @@ async def for_user(db, user, year=None, *, grade=None, teaching_scope=False):
             Staff.school_id == sid, Staff.id == staff_id, Staff.is_active.is_(True)))
         if staff_id is None:
             return []
-    return await school_subjects(db, sid, year or current_year(), grade=grade, staff_member_id=staff_id, teaching_scope=teaching_scope)
+    return await school_subjects(db, sid, year or current_year(), grade=grade, staff_member_id=staff_id, teaching_scope=teaching_scope, assessment_only=assessment_only)

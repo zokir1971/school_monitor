@@ -50,3 +50,4 @@ pdfminer.six==20251230
 # Offline-тесты импорта
 aiosqlite>=0.20,<1
 pypdf>=5,<7
+tzdata

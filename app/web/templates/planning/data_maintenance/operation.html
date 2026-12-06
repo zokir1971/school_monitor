@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block title %}{{ tr('school_title' if op.kind=='school_reset' else 'super_title') }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static',path='css/planning/data_maintenance.css') }}?v=430"><script defer src="{{ url_for('static',path='js/planning_data_maintenance.js') }}?v=430"></script>{% endblock %}
+{% block content %}
+<div class="maintenance-page" data-maintenance-state="{{ op.state }}" data-status-url="{{ url_for('planning_data_status',oid=op.id) }}">
+<header class="maintenance-header"><h1>{{ tr('school_title' if op.kind=='school_reset' else 'super_title') }}</h1><a class="btn btn-outline" href="{{ url_for('school_planning_reset' if op.kind=='school_reset' else 'super_planning_archive_cleanup') }}">{{ tr('back') }}</a></header>
+<p class="maintenance-note">{{ tr('preserved') }} {{ tr('retention') }}</p>
+{% if error %}<div role="alert" class="maintenance-alert">{{ tr(error) }}</div>{% endif %}
+<section class="maintenance-card">
+<div class="maintenance-header"><strong role="status" data-job-state>{{ tr('expired_state' if op.state=='expired' else op.state) }}</strong><a class="btn btn-outline" href="{{ request.url.path }}">{{ tr('refresh') }}</a></div>
+<p>{{ tr('items') }}: {{ op['items']|length }} · {{ tr('done_count') }}: <span data-job-done>{{ op.done }}</span> · {{ tr('failed_count') }}: <span data-job-failed>{{ op.failed }}</span></p>
+{% if op.state in ['preparing','queued','running'] %}
+<div class="maintenance-wait" role="status" aria-live="polite">
+<span class="maintenance-spinner" aria-hidden="true"></span>
+<div><strong>{{ tr('wait_prepare' if op.state=='preparing' else 'wait_work') }}</strong>
+<p>{{ tr('wait_auto') }}</p><small aria-live="off">{{ tr('wait_elapsed') }}: <span data-wait-elapsed>0</span> {{ tr('seconds_short') }}</small></div>
+</div><p class="maintenance-small">{{ tr('automatic') }}</p>
+{% endif %}
+{% if op.state=='failed' and not op.confirmed_at %}<p role="alert">{{ tr('blocked_preview') }}</p>{% endif %}
+<div class="maintenance-scroll"><table><thead><tr><th>{{ tr('school') }}</th><th>{{ tr('year') }}</th><th>{{ tr('plan') }}</th><th>{{ tr('months') }}</th><th>{{ tr('tasks') }}</th><th>{{ tr('documents') }}</th><th>{{ tr('reports') }}</th><th>{{ tr('files') }}</th><th>{{ tr('status') }}</th></tr></thead><tbody>
+{% for item in op['items'] %}{% set c=item.summary.get('counts',{}) %}{% set uncounted=not c %}<tr data-item="{{ item.id }}"><td>#{{ item.school_id }} · {{ item.school_name }}</td><td>{{ item.academic_year }}</td><td>#{{ item.plan_id }}</td><td>{{ '—' if uncounted else c.get('school_month_plans',0) }}</td><td>{{ '—' if uncounted else c.get('school_month_plan_items',0) }}</td><td>{{ '—' if uncounted else c.get('task_execution_documents',0) }}</td><td>{{ '—' if uncounted else c.get('lesson_observation_reports',0)+c.get('checking_notebooks_reports',0) }}</td><td>{{ '—' if uncounted else item.summary.get('file_references',0) }}{% if item.summary.get('files') %}<br><small>{{ tr('actual_files') }}: {{ item.summary.files.references }} · {{ tr('shared') }}: {{ item.summary.files.shared }}<br>{{ tr('file_bytes') }}: {{ (item.summary.files.bytes/1048576)|round(2) }} МБ · {{ tr('unshared_bytes') }}: {{ (item.summary.files.unshared_bytes/1048576)|round(2) }} МБ</small>{% endif %}</td><td><span data-item-state>{{ tr(item.state) }}</span>{% if item.error_code %}<br><small class="maintenance-error">{{ tr(item.error_code) }}</small>{% endif %}{% if item.backup_purged_at %}<br><small>{{ tr('purged') }}</small>{% elif item.backup_expires_at %}<br><small>{{ tr('backup_until') }} {{ when(item.backup_expires_at) }}</small>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% if op.state=='ready' and op.actor_user_id==user.id %}
+<section class="maintenance-card"><h2>{{ tr('confirm_title') }}</h2>
+<form method="post" action="{{ url_for('planning_data_confirm',oid=op.id) }}" class="maintenance-confirm">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label><span>{{ tr('password_label') }}</span><input type="password" name="password" autocomplete="current-password" required maxlength="1024"></label>
+<label><span>{{ tr('phrase_label') }}: <strong>{{ phrase }}</strong></span><input name="phrase" required autocomplete="off" maxlength="80"></label>
+<label class="maintenance-check"><input type="checkbox" name="confirmed" value="yes" required> {{ tr('confirm_check') }}</label>
+<button class="btn maintenance-danger" type="submit">{{ tr('confirm') }}</button>
+</form></section>
+{% endif %}
+</div>
+{% endblock %}

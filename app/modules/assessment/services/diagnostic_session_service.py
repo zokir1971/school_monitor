@@ -28,6 +28,8 @@ async def create(db,user,values,plan_ids,class_ids,*,prepare_only=False):
     found=await repo.selected_plans(db,user.id,ids)
     if len(found)!=len(ids):raise WorkPlanError('Комплект не найден или недоступен.')
     by_id={r.id:r for r in found};selected=[by_id[i] for i in ids];first=selected[0]
+    from app.modules.assessment.services.subject_eligibility import require_enabled
+    await require_enabled(db, [sid for plan in selected for sid in (plan.subject_id,plan.curriculum_subject_id)], WorkPlanError)
     scope=(first.scope_kind,getattr(first,first.scope_kind+'_id'))
     allowed={(s['kind'],s['id']) for s in await plans.scope_options(db,user)}
     if scope not in allowed:raise WorkPlanError('Выберите доступную область проведения.')
