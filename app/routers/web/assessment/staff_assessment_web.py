@@ -421,7 +421,7 @@ async def staff_assessment_list_page(
                 "staff_assessment_complete"
             ),
 
-            "can_create": (user.role == UserRole.SCHOOL_STAFF),
+            "can_create": user.role in (UserRole.SCHOOL_ADMIN, UserRole.SCHOOL_STAFF),
             "can_export": True,
 
             "success": (
@@ -459,6 +459,7 @@ async def staff_assessment_create_page(
         ),
         user: User = Depends(
             require_roles(
+                UserRole.SCHOOL_ADMIN,
                 UserRole.SCHOOL_STAFF,
             )
         ),
@@ -468,8 +469,8 @@ async def staff_assessment_create_page(
 
     Сотрудник школы может выбирать:
 
-        - любой активный предмет;
-        - любые активные классы школы
+        - предметы учебных планов школы;
+        - активные классы своей школы
           выбранного учебного года;
         - любой поддерживаемый AssessmentMode.
 
@@ -508,7 +509,7 @@ async def staff_assessment_create_page(
     # =====================================================
 
     subjects = (
-        await subject_options.for_user(db, user, selected_year)
+        await subject_options.school_subjects(db, school_id, selected_year)
     )
 
     # =====================================================
@@ -600,6 +601,7 @@ async def staff_assessment_create(
         ),
         user: User = Depends(
             require_roles(
+                UserRole.SCHOOL_ADMIN,
                 UserRole.SCHOOL_STAFF,
             )
         ),
@@ -694,9 +696,9 @@ async def staff_assessment_create(
         )
 
         selected_year = int(form.get("academic_year_start") or _academic_year_start())
-        allowed_subjects = await subject_options.for_user(db, user, selected_year)
+        allowed_subjects = await subject_options.school_subjects(db, school_id, selected_year)
         if subject_id not in {s.id for s in allowed_subjects}:
-            raise ValueError("Предмет не входит в учебные планы школы или назначения учителя.")
+            raise ValueError("Предмет не входит в учебные планы школы.")
 
         # =================================================
         # ASSESSMENT TYPE
@@ -820,9 +822,7 @@ async def staff_assessment_create(
             )
 
         class_subjects = await subject_options.school_subjects(
-            db, school_id, selected_year, class_ids=school_class_ids,
-            staff_member_id=getattr(user, 'staff_member_id', None)
-            if str(getattr(user.role, 'value', user.role)) in {'teacher', 'school_staff'} else None)
+            db, school_id, selected_year, class_ids=school_class_ids)
         if any(subject_id not in class_subjects.by_class.get(str(cid), []) for cid in school_class_ids):
             raise ValueError("Предмет недоступен для одного из выбранных классов.")
 
@@ -991,7 +991,7 @@ async def staff_assessment_create(
         # =================================================
 
         subjects = (
-            await subject_options.for_user(db, user, selected_year)
+            await subject_options.school_subjects(db, school_id, selected_year)
         )
 
         classes = (
@@ -1116,6 +1116,7 @@ async def staff_assessment_learning_objectives(
         db: AsyncSession = Depends(get_db),
         user: User = Depends(
             require_roles(
+                UserRole.SCHOOL_ADMIN,
                 UserRole.SCHOOL_STAFF,
             )
         ),
