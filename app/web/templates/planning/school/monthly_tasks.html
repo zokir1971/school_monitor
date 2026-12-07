@@ -174,7 +174,7 @@
     </form>
     {% endif %}
 
-    {% if can_reset_month %}<p><a class="btn btn-danger" href="{{ request.url_for('school_monthly_reset',mid=month_plan.id) }}">{{ 'Сбросить месячный план' if ru else 'Айлық жоспарды бастапқы қалпына келтіру' }}</a></p>{% endif %}
+    {% if can_reset_month %}<p><a class="btn btn-danger" data-sm-action="danger" href="{{ request.url_for('school_monthly_reset',mid=month_plan.id) }}">{{ 'Сбросить месячный план' if ru else 'Айлық жоспарды бастапқы қалпына келтіру' }}</a></p>{% endif %}
     <div class="muted" style="margin-top:10px;">
       {{ 'Выберите задачи и недели. Исполнители назначаются кнопкой в строке задачи. Для отправки используйте «Сохранить и отправить на исполнение».' if ru else 'Тапсырмалар мен апталарды таңдаңыз. Орындаушылар тапсырма жолындағы батырма арқылы тағайындалады. Жіберу үшін «Сақтау және орындауға жіберу» батырмасын басыңыз.' }}
     </div>
