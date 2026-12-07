@@ -121,6 +121,7 @@ class SchoolMonthlyPlanningService:
             *,
             month_plan_id: int,
             schedule_data=None,
+            include_retained=False,
     ) -> list[MonthPlanDirectionBlockDTO]:
         """
         Подготовить блоки направлений для страницы месячного плана.
@@ -151,7 +152,7 @@ class SchoolMonthlyPlanningService:
         if schedule_data is None:
             schedule_data=await SchoolMonthlyPlanRepo.schedule_snapshot(db,month_plan_id=month_plan_id)
         schedule=await MonthSchedule.evaluate(db,schedule_data)
-        items=[item for item in items if item.id in schedule['visible_ids']]
+        if not include_retained:items=[item for item in items if item.id in schedule['visible_ids']]
 
         blocks_by_direction: dict[
             int,

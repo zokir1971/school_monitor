@@ -80,7 +80,7 @@ async def preview(request:Request,db:AsyncSession=Depends(get_db),user=Depends(g
 async def operation(request:Request,oid:str,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     try:op=await Service.load(db,user.id,oid,allow_super_read=True)
     except MaintenanceError as exc:raise HTTPException(403,translator(resolve_language(request,user))(str(exc)))from exc
-    return response(request,user,'planning/data_maintenance/operation.html',dict(op=op,error=None,phrase=confirmation(op['kind'],op['academic_year'],resolve_language(request,user))))
+    return response(request,user,'planning/data_maintenance/operation.html',dict(op=op,error=None,phrase=confirmation(op['kind'],op['academic_year'],resolve_language(request,user),op['month'])))
 
 @router.post('/operations/{oid}/confirm',name='planning_data_confirm')
 async def confirm(request:Request,oid:str,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
@@ -93,7 +93,7 @@ async def confirm(request:Request,oid:str,db:AsyncSession=Depends(get_db),user=D
         await db.rollback()
         try:op=await Service.load(db,user.id,oid)
         except MaintenanceError:raise HTTPException(403)from exc
-        return response(request,user,'planning/data_maintenance/operation.html',dict(op=op,error=str(exc),phrase=confirmation(op['kind'],op['academic_year'],resolve_language(request,user))),400)
+        return response(request,user,'planning/data_maintenance/operation.html',dict(op=op,error=str(exc),phrase=confirmation(op['kind'],op['academic_year'],resolve_language(request,user),op['month'])),400)
     return RedirectResponse('/planning/data/operations/'+oid,303)
 
 @router.get('/operations/{oid}/status',name='planning_data_status')
@@ -104,3 +104,20 @@ async def status(request:Request,oid:str,db:AsyncSession=Depends(get_db),user=De
     tr=translator(resolve_language(request,user))
     return JSONResponse(dict(state=op['state'],label=tr('expired_state' if op['state']=='expired' else op['state']),
         done=op['done'],failed=op['failed'],items=[dict(id=i['id'],label=tr(i['state']))for i in op['items']]),headers={'Cache-Control':'no-store'})
+
+@router.get('/month/{mid}',name='school_monthly_reset')
+async def month_page(request:Request,mid:int,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
+    try:chosen=await Service.month_choice(db,user.id,mid)
+    except MaintenanceError as exc:raise HTTPException(403,translator(resolve_language(request,user))(str(exc)))from exc
+    return response(request,user,'planning/data_maintenance/month.html',dict(chosen=chosen,error=None))
+
+@router.post('/month/{mid}/preview',name='school_monthly_reset_preview')
+async def month_preview(request:Request,mid:int,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
+    form=await request.form();check_form(request,form)
+    try:
+        oid=await Service.create_month(db,user.id,mid)
+        await db.commit()
+    except MaintenanceError as exc:
+        await db.rollback()
+        raise HTTPException(403,translator(resolve_language(request,user))(str(exc)))from exc
+    return RedirectResponse('/planning/data/operations/'+oid,303)

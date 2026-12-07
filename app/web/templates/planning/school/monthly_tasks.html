@@ -74,6 +74,12 @@
   {% endif %}
 
   {% if schedule_hidden_count is defined and schedule_hidden_count %}<p class="muted">{{ 'Не соответствуют текущим срокам и скрыты из выбора' if ru else 'Ағымдағы мерзімдерге сәйкес келмейді және таңдаудан жасырылды' }}: {{ schedule_hidden_count }}. {{ 'Сохранённые данные не удалены.' if ru else 'Сақталған деректер жойылған жоқ.' }}</p>{% endif %}
+  {% if auto_excluded_count %}<div class="alert alert--info" role="status">{{ 'При сохранении будут исключены задачи, не соответствующие текущим срокам' if ru else 'Сақтау кезінде ағымдағы мерзімдерге сәйкес келмейтін тапсырмалар жоспардан алынады' }}: {{ auto_excluded_count }}. {{ 'Назначения и подготовленные данные сохранятся.' if ru else 'Тағайындаулар мен дайындалған деректер сақталады.' }}</div>{% endif %}
+  {% if retained_included_history %}<div class="alert alert--warning" role="alert">{{ 'Есть включённые задачи вне текущих сроков с историей работы. Они сохранены; для отправки плана исправьте сроки в годовом плане или выполните полный сброс месяца.' if ru else 'Ағымдағы мерзімдерден тыс, жұмыс тарихы бар тапсырмалар сақталды. Жоспарды жіберу үшін жылдық жоспардағы мерзімдерді түзетіңіз немесе айлық жоспарды бастапқы қалпына келтіріңіз.' }}</div>{% endif %}
+  {% if retained_items %}<details class="card monthly-retained"><summary>{{ 'Сохранённые строки вне текущих сроков' if ru else 'Ағымдағы мерзімдерден тыс сақталған жолдар' }} ({{ retained_items|length }})</summary>
+  <p class="muted">{{ 'Эти строки сохраняются для истории и не редактируются при обычном сохранении.' if ru else 'Бұл жолдар тарих үшін сақталады және әдеттегі сақтау кезінде өзгертілмейді.' }}</p><div class="table-wrap"><table class="plan"><thead><tr><th>№</th><th>{{ 'Тема' if ru else 'Тақырып' }}</th><th>{{ 'Срок' if ru else 'Мерзімі' }}</th><th>{{ 'Состояние' if ru else 'Күйі' }}</th></tr></thead><tbody>
+  {% for it in retained_items %}<tr id="month-item-{{ it.id }}"><td>{{ it.id }}</td><td>{{ it.topic }}</td><td>{{ it | planning_period }}</td><td>{{ it.status_label }} · {{ ('Включена' if it.is_included else 'Не включена') if ru else ('Енгізілген' if it.is_included else 'Енгізілмеген') }}</td></tr>{% endfor %}
+  </tbody></table></div></details>{% endif %}
   {% if saved_task is defined and saved_task %}
   <section class="monthly-status {% if saved_task.is_included %}monthly-status--active{% endif %}" role="status">
     <strong>{{ 'Задача' if ru else 'Тапсырма' }} №{{ saved_task.id }} · {{ problem_topics.get(saved_task.id, '') }}</strong>
@@ -168,6 +174,7 @@
     </form>
     {% endif %}
 
+    {% if can_reset_month %}<p><a class="btn btn-danger" href="{{ request.url_for('school_monthly_reset',mid=month_plan.id) }}">{{ 'Сбросить месячный план' if ru else 'Айлық жоспарды бастапқы қалпына келтіру' }}</a></p>{% endif %}
     <div class="muted" style="margin-top:10px;">
       {{ 'Выберите задачи и недели. Исполнители назначаются кнопкой в строке задачи. Для отправки используйте «Сохранить и отправить на исполнение».' if ru else 'Тапсырмалар мен апталарды таңдаңыз. Орындаушылар тапсырма жолындағы батырма арқылы тағайындалады. Жіберу үшін «Сақтау және орындауға жіберу» батырмасын басыңыз.' }}
     </div>

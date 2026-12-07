@@ -64,11 +64,19 @@ class Files:
                         keys.add(self.normal(value))
         prefix = (f'schools/region-{root["region_id"]}/district-{root["district_id"]}/'
                   f'school-{root["school_id"]}/academic-year-{root["academic_year"]}/school-plan-{root["id"]}/')
+        prefixes=[prefix]
+        if root.get('month_plan_id') is not None:
+            from app.core.storage.enums import StorageCategory
+            prefixes=[prefix+category.value+f'/month-item-{row["id"]}/'
+                      for row in data.get('school_month_plan_items',{}).values()
+                      for category in (StorageCategory.TASK_REPORT,StorageCategory.FINAL_DOCUMENT)]
         if self.client is not None:
-            for page in self.client.get_paginator('list_objects_v2').paginate(Bucket=self.bucket, Prefix=prefix):
+            for prefix in prefixes:
+              for page in self.client.get_paginator('list_objects_v2').paginate(Bucket=self.bucket, Prefix=prefix):
                 keys.update(o['Key'] for o in page.get('Contents', []))
         else:
             for base in (self.project, self.local_root):
+              for prefix in prefixes:
                 folder = base / prefix
                 if folder.is_dir():
                     keys.update(p.relative_to(base).as_posix() for p in folder.rglob('*') if p.is_file())

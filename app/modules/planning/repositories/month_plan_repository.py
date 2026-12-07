@@ -663,9 +663,11 @@ class SchoolMonthlyPlanRepo:
 
     @staticmethod
     async def schedule_periods(db,*,school_plan_id,source_ids):
-        if not source_ids:return {}
+        if source_ids is not None and not source_ids:return {}
         r=SchoolPlanRow11.__table__
-        rows=(await db.execute(select(r.c.id,r.c.period_type,r.c.period_value_int,r.c.period_values,r.c.is_excluded).where(r.c.school_plan_id==school_plan_id,r.c.id.in_(sorted(source_ids))))).mappings()
+        stmt=select(r.c.id,r.c.period_type,r.c.period_value_int,r.c.period_values,r.c.is_excluded).where(r.c.school_plan_id==school_plan_id).order_by(r.c.id)
+        if source_ids is not None:stmt=stmt.where(r.c.id.in_(sorted(source_ids)))
+        rows=(await db.execute(stmt)).mappings()
         return {row['id']:row for row in rows}
 
     @staticmethod

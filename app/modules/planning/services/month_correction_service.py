@@ -1,4 +1,4 @@
-from app.modules.planning.utils.month_schedule import MonthSchedule
+from app.modules.planning.utils.month_schedule import MonthSchedule, draft_reconciliation
 import hashlib
 import json
 import logging
@@ -14,7 +14,9 @@ def value(v):
 class MonthCorrectionService:
     @staticmethod
     def revision(data):
-        body = [dict(data['plan']), [dict(i) for i in data['items']], sorted([dict(a) for a in data['assignments']], key=lambda a:a['id'])]
+        body = [dict(data['plan']), [dict(i) for i in data['items']], sorted([dict(a) for a in data['assignments']], key=lambda a:a['id']),
+                data.get('schedule_sources'), data.get('completed_quarter_ids'), sorted([dict(r) for r in data.get('planned',[])],key=lambda r:(r['item_id'],value(r['role']))),
+                sorted([dict(r) for r in data.get('roles',[])],key=lambda r:r['id'])]
         return hashlib.sha256(json.dumps(body, default=str, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
     @classmethod
@@ -50,7 +52,9 @@ class MonthCorrectionService:
         schedule=await MonthSchedule.evaluate(db,data)
         if {u.item_id for u in updates} & schedule.get('excluded_ids', set()):
             raise HTTPException(409, 'Строка исключена из годового плана. Сначала восстановите её. / Жол жылдық жоспардан алынып тасталған. Алдымен оны қалпына келтіріңіз.')
-        expected = schedule['visible_ids'] if target_item_id is None else {target_item_id}
+        draft=value(data['plan']['status'])=='draft'
+        automatic=draft_reconciliation(data,schedule) if target_item_id is None else set()
+        expected = (schedule['eligible_ids'] if draft else schedule['visible_ids']) if target_item_id is None else {target_item_id}
         if not expected <= set(items) or len(updates) != len(expected) or {u.item_id for u in updates} != expected:
             raise HTTPException(400, 'Неполная форма плана. Обновите страницу / Жоспар нысаны толық емес')
         invalid=[u.item_id for u in updates if u.is_included and not items[u.item_id]['is_included'] and u.item_id not in schedule['eligible_ids']]
@@ -77,6 +81,14 @@ class MonthCorrectionService:
         for r in data['assignments']:
             old[r['month_item_id']].append((r['staff_role_id'],value(r['assignment_kind'])))
         changes, replace_ids, assignments, staff_ids, audit = [], [], [], set(), []
+        for iid in sorted(automatic):
+            item=items[iid]
+            keys=('is_included','week_of_month','planned_start','planned_end','notes','responsible_role','responsible_user_id')
+            record={k:item[k] for k in keys}
+            record['is_included']=False
+            changes.append({'_item_id':iid,**{'_'+k:v for k,v in record.items()}})
+            audit.append(dict(item_id=iid,kind='draft_schedule_reconciliation',before={'is_included':True},
+                              after={'is_included':False},source_row11_id=item['source_row11_id']))
         for u in updates:
             item = items[u.item_id]
             # Keep prepared/history-bearing out-of-period rows unchanged on a full-page save.
@@ -138,7 +150,10 @@ class MonthCorrectionService:
         if changes and value(data['plan']['status']) == 'active' and not reason:
             raise HTTPException(400, 'Укажите причину исправления / Түзету себебін көрсетіңіз')
         await Repo.apply(db, updates=changes, assignment_ids=replace_ids, assignments=assignments, notification_staff_ids=staff_ids, month_plan_id=month_plan_id)
-        return dict(actor_id=actor_id, plan_id=month_plan_id, reason=reason, changes=audit)
+        if draft and target_item_id is None:
+            from app.modules.planning.services.month_plan_builder import MonthPlanBuilder
+            await MonthPlanBuilder.build_items(db,school_plan_id=school_plan_id,month_plan_id=month_plan_id,month=month,default_included=False)
+        return dict(actor_id=actor_id, plan_id=month_plan_id, reason=reason, changes=audit,auto_excluded=len(automatic))
 
     @staticmethod
     def log_committed(audit):

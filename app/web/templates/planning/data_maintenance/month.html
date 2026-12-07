@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block title %}{{ tr('month_title') }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static',path='css/planning/data_maintenance.css') }}?v=433">{% endblock %}
+{% block content %}<div class="maintenance-page">
+<header class="maintenance-header"><h1>{{ tr('month_title') }}</h1><a class="btn btn-outline" href="/planning/school/monthly?month={{ chosen.month }}">{{ tr('back') }}</a></header>
+<section class="maintenance-card"><h2>{{ tr('months_ru').split('|')[chosen.month-1] }} {{ chosen.calendar_year }} · {{ chosen.academic_year }}</h2>
+<p>#{{ chosen.school_id }} · {{ chosen.school_name }} · {{ tr('month_plan_label') }} #{{ chosen.month_plan_id }}</p>
+<p>{{ tr('month_help') }}</p><p>{{ tr('month_preserved') }} {{ tr('preserved') }}</p><p class="maintenance-note">{{ tr('retention') }}</p>
+<form method="post" action="{{ url_for('school_monthly_reset_preview',mid=chosen.month_plan_id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn maintenance-danger" type="submit">{{ tr('preview') }}</button></form>
+<p class="maintenance-small">{{ tr('preview_help') }}</p></section></div>{% endblock %}

@@ -277,12 +277,34 @@ async def school_monthly_page(
                 db,
                 month_plan_id=month_plan.id,
                 schedule_data=assignment_data,
+                include_retained=(month_plan.status==PlanStatus.DRAFT),
             )
         )
 
+    from app.modules.planning.utils.month_schedule import MonthSchedule,draft_reconciliation
+    schedule=await MonthSchedule.evaluate(db,assignment_data)
+    retained=[]
+    if assignment_data and month_plan.status==PlanStatus.DRAFT:
+        for block in blocks:
+            retained.extend(i for i in block.items if i.id not in schedule['eligible_ids'])
+            block.items=[i for i in block.items if i.id in schedule['eligible_ids']]
+        blocks=[b for b in blocks if b.items]
+    base_context['retained_items']=retained
+    base_context['auto_excluded_count']=len(draft_reconciliation(assignment_data,schedule))
+    base_context['retained_included_history']=sum(i['is_included'] and i['id'] not in schedule['eligible_ids'] and i.get('real_history',True) for i in assignment_data['items']) if assignment_data else 0
+    if month_plan and month_plan.status!=PlanStatus.ARCHIVED:
+        from app.modules.planning.services.data_maintenance_policy import authorize,MaintenanceError
+        try:
+            await authorize(db,user.id,'month_reset',school_id)
+            base_context['can_reset_month']=True
+        except MaintenanceError:
+            base_context['can_reset_month']=False
     assignment_editors, plan_revision = MonthCorrectionService.editor(assignment_data)
     base_context.update(assignment_editors=assignment_editors, plan_revision=plan_revision)
-    base_context['monthly_state'] = month_plan_readiness(assignment_data, month_weeks_grid(year, month))
+    readiness_data=assignment_data
+    if assignment_data and month_plan.status==PlanStatus.DRAFT:
+        readiness_data=dict(assignment_data,items=[i for i in assignment_data['items'] if i['id'] in schedule['eligible_ids']])
+    base_context['monthly_state'] = month_plan_readiness(readiness_data, month_weeks_grid(year, month))
     visible_ids={item.id for block in blocks for item in block.items}
     base_context['monthly_state']['unpublished']=[i for i in base_context['monthly_state']['unpublished'] if i in visible_ids]
     base_context['schedule_hidden_count']=len(assignment_data['items'])-len(visible_ids) if assignment_data else 0

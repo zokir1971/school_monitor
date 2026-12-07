@@ -16,7 +16,9 @@ def finished(year, on=None):
     start, end = map(int, year.split('-'))
     return 2000 <= start <= 2199 and end == start + 1 and (on or today()) > date(end, 6, 30)
 
-def confirmation(kind, year, language='ru'):
+def confirmation(kind, year, language='ru', month=None):
+    if kind=='month_reset':
+        return ('СБРОСИТЬ ' if language=='ru' else 'АЙДЫ ЖОЮ ') + f'{year} / {int(month):02d}'
     if kind == 'archive_delete' and year == 'all':
         return 'УДАЛИТЬ АРХИВЫ' if language == 'ru' else 'МҰРАҒАТТАРДЫ ЖОЮ'
     return ('УДАЛИТЬ ' if language == 'ru' else 'ЖОЮ ') + year
@@ -43,7 +45,7 @@ async def authorize(db, uid, kind, sid=None):
     if kind == 'archive_delete':
         if user['role'] != 'superuser':
             raise MaintenanceError('forbidden')
-    elif kind == 'school_reset':
+    elif kind in ('school_reset','month_reset'):
         if (user['role'] != 'school_admin' or not user['school_id'] or
                 (sid is not None and user['school_id'] != sid) or
                 await primary_admin_id(db, user['school_id']) != uid):
@@ -64,4 +66,11 @@ async def validate_plan(db, uid, kind, plan, lock=False):
         raise MaintenanceError('current_year')
     if kind == 'school_reset' and row['school_id'] != user['school_id']:
         raise MaintenanceError('forbidden')
+    if kind=='month_reset':
+        m=(await db.execute(text('SELECT id,school_plan_id,year,month,status::text AS status FROM school_month_plans WHERE id=:mid'+(' FOR UPDATE' if lock else '')),{'mid':plan['month_plan_id']})).mappings().first()
+        if not m or m['school_plan_id']!=row['id'] or m['year']!=plan['calendar_year'] or m['month']!=plan['month']:
+            raise MaintenanceError('stale')
+        from app.utils.calendar_weeks import calc_year_from_academic
+        if row['status']!='active' or m['status'] not in ('draft','active') or calc_year_from_academic(row['academic_year'],m['month'])!=m['year']:
+            raise MaintenanceError('current_month')
     return dict(row)

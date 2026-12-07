@@ -125,8 +125,30 @@ async def scope(db, names, fks, expected, lock=False):
     '''), {'id': PLAN})).mappings().one_or_none()
     if not row or row['school_id'] != SCHOOL or row['academic_year'] != YEAR:
         raise MaintenanceError('stale')
-    root = (await db.execute(text('SELECT ctid::text FROM school_plans WHERE id=:id'), {'id': PLAN})).scalar_one()
-    selected = {'school_plans': {root}}
+    monthly=expected.get('month_plan_id') is not None
+    root_name='school_month_plans' if monthly else 'school_plans'
+    root_id=expected['month_plan_id'] if monthly else PLAN
+    details=dict(row)
+    if monthly:
+        m=(await db.execute(text('SELECT * FROM school_month_plans WHERE id=:id AND school_plan_id=:pid'),{'id':root_id,'pid':PLAN})).mappings().one_or_none()
+        if not m or m['year']!=expected['calendar_year'] or m['month']!=expected['month']:raise MaintenanceError('stale')
+        details['month_plan_id']=root_id
+        details['monthly_plan']=dict(m)
+        # A source edit between preview and confirmation invalidates the reset preview.
+        annual_sources={}
+        for name in ('school_plan_rows_11','school_plan_row11_responsibles','school_plan_row11_assignees','school_plan_row_11_review_places','school_plan_row_11_required_documents'):
+            where='t.school_plan_id=:pid' if name=='school_plan_rows_11' else 't.row11_id IN (SELECT id FROM school_plan_rows_11 WHERE school_plan_id=:pid)'
+            annual_sources[name]=[json_row(r.data) for r in await db.execute(text(f'SELECT to_jsonb(t) AS data FROM {table(name)} t WHERE '+where+' ORDER BY t.id'),{'pid':PLAN})]
+        details['annual_source_stamp']=digest(annual_sources)
+    root = (await db.execute(text(f'SELECT ctid::text FROM {table(root_name)} WHERE id=:id'), {'id': root_id})).scalar_one()
+    selected = {root_name: {root}}
+    if monthly:
+        # Reviews are annual protocol records. Delete only those linked exclusively to this month.
+        owned=(await db.execute(text('''SELECT r.ctid::text AS tid FROM school_task_reviews r
+            WHERE r.school_plan_id=:pid
+              AND EXISTS (SELECT 1 FROM school_month_plan_item_review_results x JOIN school_month_plan_items i ON i.id=x.month_item_id WHERE x.task_review_id=r.id AND i.month_plan_id=:mid)
+              AND NOT EXISTS (SELECT 1 FROM school_month_plan_item_review_results x JOIN school_month_plan_items i ON i.id=x.month_item_id WHERE x.task_review_id=r.id AND i.month_plan_id<>:mid)'''),{'pid':PLAN,'mid':root_id})).scalars()
+        selected['school_task_reviews']=set(owned)
     for iteration in range(60):
         changed = False
         for fk in fks:
@@ -159,8 +181,8 @@ async def scope(db, names, fks, expected, lock=False):
     problems = []
     for name, records in data.items():
         for record in records.values():
-            for key, expected in [('school_id', SCHOOL), ('school_plan_id', PLAN), ('academic_year', YEAR)]:
-                if record.get(key) is not None and record[key] != expected:
+            for key, expected_value in [('school_id', SCHOOL), ('school_plan_id', PLAN), ('academic_year', YEAR)]:
+                if record.get(key) is not None and record[key] != expected_value:
                     problems.append(f'{name}: {key} outside reset scope')
     for fk in fks:
         if fk['parent'] not in selected:
@@ -173,7 +195,7 @@ async def scope(db, names, fks, expected, lock=False):
         if outside:
             problems.append(f'{fk["name"]}: {len(outside)} external referencing rows')
         # A row with two owners must not silently pull an outside plan into the reset.
-        if fk['child'] in data:
+        if fk['child'] in data and not (monthly and fk['parent']=='school_task_reviews' and fk['child']=='school_month_plan_item_review_results'):
             parent_keys = {tuple(v.get(c) for c in fk['refs']) for v in data[fk['parent']].values()}
             for child in data[fk['child']].values():
                 key = tuple(child.get(c) for c in fk['cols'])
@@ -182,7 +204,14 @@ async def scope(db, names, fks, expected, lock=False):
                     break
     if problems:
         raise MaintenanceError('cross_scope')
-    return dict(row), selected, data
+    if monthly:
+        owned_items={v['id'] for v in data.get('school_month_plan_items',{}).values()}
+        if any(v.get('month_plan_id') is not None and v['month_plan_id']!=root_id for records in data.values() for v in records.values()):raise MaintenanceError('cross_scope')
+        if any(v.get('month_item_id') is not None and v['month_item_id'] not in owned_items for records in data.values() for v in records.values()):raise MaintenanceError('cross_scope')
+        details['preserved_review_count']=(await db.execute(text('''SELECT count(DISTINCT r.id) FROM school_task_reviews r
+            JOIN school_month_plan_item_review_results x ON x.task_review_id=r.id
+            JOIN school_month_plan_items i ON i.id=x.month_item_id WHERE i.month_plan_id=:mid AND r.school_plan_id=:pid'''),{'mid':root_id,'pid':PLAN})).scalar_one()-len(data.get('school_task_reviews',{}))
+    return details, selected, data
 
 
 def fingerprint(root, data, fks):
@@ -199,5 +228,5 @@ def summary(data):
                 if isinstance(v, str) and v.strip() and not v.startswith('data:'):
                     if key != 'lesson_plan_filename' or '/' in v or chr(92) in v:
                         paths.add(v.replace(chr(92), '/'))
-    return {'counts': counts, 'file_references': len(paths),
+    return {'counts': counts, 'final_documents':sum(bool(r.get('is_final')) for r in data.get('task_execution_documents',{}).values()), 'file_references': len(paths),
             'declared_bytes': sum(int(r.get('file_size') or 0) for r in data.get('task_execution_documents', {}).values())}

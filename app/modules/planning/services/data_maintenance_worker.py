@@ -50,6 +50,8 @@ def preview_stamp(root,data,fks,manifest):
 
 async def process_item(db, op, item, settings):
     expected={'id':item['plan_id'],'school_id':item['school_id'],'academic_year':item['academic_year']}
+    if op['kind']=='month_reset':
+        expected.update(month_plan_id=op['month_plan_id'],calendar_year=op['calendar_year'],month=op['month'])
     if op['state']=='preparing':
         async with db.begin():
             await db.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
@@ -62,6 +64,7 @@ async def process_item(db, op, item, settings):
             stamp=preview_stamp(root,data,fks,manifest)
             report=Scope.summary(data)
             report['files']=file_summary(manifest)
+            if op['kind']=='month_reset':report['preserved_reviews']=root['preserved_review_count']
             await db.execute(text("UPDATE planning_data_operation_items SET state='ready',fingerprint=:fp,summary=CAST(:summary AS jsonb),updated_at=:now WHERE id=:id"),
                              {'id':item['id'],'fp':stamp,'summary':json.dumps(report),'now':now()})
         return
@@ -102,16 +105,24 @@ async def process_item(db, op, item, settings):
             Scope.write(folder/'files.json', manifest)
             Scope.write(folder/'backup_complete.json',{'fingerprint':item['fingerprint'],'created_at':now().isoformat()})
             await db.execute(text('DELETE FROM report_signature_tokens WHERE ctid::text=ANY(CAST(:ids AS text[]))'), {'ids':sorted(selected.get('report_signature_tokens',set()))})
-            result=await db.execute(text('DELETE FROM school_plans WHERE id=:id AND school_id=:school_id AND academic_year=:academic_year'), expected)
+            replacement=None
+            if op['kind']=='month_reset':
+                # Shared reviews are not selected and remain byte-for-byte unchanged.
+                await db.execute(text('DELETE FROM school_task_reviews WHERE ctid::text=ANY(CAST(:ids AS text[]))'),{'ids':sorted(selected.get('school_task_reviews',set()))})
+                result=await db.execute(text('DELETE FROM school_month_plans WHERE id=:month_plan_id AND school_plan_id=:id AND year=:calendar_year AND month=:month'),expected)
+            else:
+                result=await db.execute(text('DELETE FROM school_plans WHERE id=:id AND school_id=:school_id AND academic_year=:academic_year'), expected)
             if result.rowcount!=1:raise MaintenanceError('stale')
             for name,tids in selected.items():
                 remaining=(await db.execute(text(f'SELECT count(*) FROM {Scope.table(name)} WHERE ctid::text=ANY(CAST(:ids AS text[]))'),{'ids':sorted(tids)})).scalar_one()
                 if remaining:raise MaintenanceError('schema')
+            if op['kind']=='month_reset':replacement=await recreate_month(db,expected)
             report=Scope.summary(data)
             report['files']=file_summary(manifest)
+            if op['kind']=='month_reset':report['preserved_reviews']=root['preserved_review_count']
             await db.execute(text('''UPDATE planning_data_operation_items SET state='cleanup_pending',backup_path=:path,
-                backup_expires_at=:expires,summary=CAST(:summary AS jsonb),updated_at=:now,error_code=NULL WHERE id=:id'''),
-                {'id':item['id'],'path':str(folder),'expires':now()+RETENTION,'summary':json.dumps(report),'now':now()})
+                backup_expires_at=:expires,replacement_month_plan_id=:replacement,summary=CAST(:summary AS jsonb),updated_at=:now,error_code=NULL WHERE id=:id'''),
+                {'id':item['id'],'path':str(folder),'expires':now()+RETENTION,'summary':json.dumps(report),'replacement':replacement,'now':now()})
         item=dict(item,backup_path=str(folder))
     # This phase runs only after deletion/audit commit. It is repeatable after a restart.
     folder=item_folder(op,item)
@@ -176,7 +187,7 @@ async def tick(engine,settings,budget=10):
                         await db.rollback()
                         # Never persist/log SQL parameters, credentials or row contents.
                         code=str(exc)if isinstance(exc,MaintenanceError)else 'storage' if isinstance(exc,(OSError,ValueError))else 'failed'
-                        if code not in {'forbidden','primary_only','stale','cross_scope','schema','storage','backup','current_year','space','file_access'}:code='failed'
+                        if code not in {'forbidden','primary_only','stale','cross_scope','schema','storage','backup','current_year','current_month','space','file_access'}:code='failed'
                         logger.warning('Planning maintenance item %s failed: %s',item['id'],code)
                         async with db.begin():
                             current=(await db.execute(text('SELECT state FROM planning_data_operation_items WHERE id=:id'),{'id':item['id']})).scalar_one()
@@ -209,3 +220,15 @@ async def loop():
                 logger.warning('Planning maintenance queue unavailable; next attempt in 15 seconds')
             await asyncio.sleep(15)
     finally:await engine.dispose()
+
+
+async def recreate_month(db, expected):
+    """Join the worker's existing transaction; draft creation cannot commit separately."""
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from app.modules.planning.services.month_plan_builder import MonthPlanBuilder
+    mid=(await db.execute(text("""INSERT INTO school_month_plans(school_plan_id,year,month,status)
+        VALUES (:id,:calendar_year,:month,'draft') RETURNING id"""),expected)).scalar_one()
+    async with AsyncSession(bind=db,expire_on_commit=False) as session:
+        await MonthPlanBuilder.build_items(session,school_plan_id=expected['id'],month_plan_id=mid,month=expected['month'])
+        await session.flush()
+    return mid
