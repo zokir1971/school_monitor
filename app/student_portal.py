@@ -113,12 +113,17 @@ async def enter(request:Request):
         if not hmac.compare_digest(expected,str(form.get('csrf',''))):raise ValueError()
     except (BadSignature,ValueError):return shell('<p>Обновите страницу / Бетті жаңартыңыз</p><a href="/">Вход / Кіру</a>')
     ip=request.client.host if request.client else 'unknown';now=time.monotonic()
-    times=[t for t in attempts.pop(ip,[]) if now-t<60];times.append(now);attempts[ip]=times
-    while len(attempts)>10000:attempts.popitem(last=False)
-    if len(times)>10:return shell('<p>Повторите через минуту / Бір минуттан кейін қайталаңыз</p>')
+    # A class can share one external IP. Only failed codes consume this allowance.
+    times=[t for t in attempts.get(ip,[]) if now-t<60]
+    if len(times)>=10:return shell('<p>Повторите через минуту / Бір минуттан кейін қайталаңыз</p>')
     async with async_session_maker() as db:
         person=await repository.login_person(db,digest(str(form.get('code',''))))
-        if person is None or not await repository.pupil_feature_allowed(db,person.id):return shell('<p>Код недоступен / Код қолжетімсіз</p><a href="/">Вход / Кіру</a>')
+        if person is None or not await repository.pupil_feature_allowed(db,person.id):
+            failed_at=time.monotonic()
+            failures=[t for t in attempts.pop(ip,[]) if failed_at-t<60]
+            attempts[ip]=failures+[failed_at]
+            while len(attempts)>10000:attempts.popitem(last=False)
+            return shell('<p>Код недоступен / Код қолжетімсіз</p><a href="/">Вход / Кіру</a>')
         token=signer.dumps(dict(person=person.id,hash=person.access_hash))
     r=RedirectResponse('/session',303);r.set_cookie(COOKIE,token,httponly=True,samesite='strict',secure=request.url.scheme=='https',max_age=43200);r.headers['Cache-Control']='no-store';return r
 @app.get('/favicon.ico')
