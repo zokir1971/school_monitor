@@ -1,4 +1,6 @@
+{% from 'teacher/assessment/question_bank/components/task_language.html' import fixed_language_select, mono_notice with context %}
 {% from 'teacher/assessment/question_bank/components/creation_plan.html' import creation_plan with context %}
+{% from 'teacher/assessment/question_bank/components/variant_labels.html' import variant_text with context %}
 {% from 'teacher/assessment/question_bank/components/objective_picker.html' import objective_picker with context %}
 {% from 'teacher/assessment/question_bank/components/objective_preview.html' import objective_language_select with context %}
 {% extends "base.html" %}
@@ -7,8 +9,8 @@
 
 {% block content %}
 <script defer src="{{ url_for('static',path='js/teacher/assessment/question_bank/ai_image_options.js') }}?v=74"></script>
-<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/creation_plan.css') }}?v=63">
-<script defer src="{{ url_for('static',path='js/teacher/assessment/question_bank/creation_plan.js') }}?v=65"></script>
+<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/creation_plan.css') }}?v=449">
+<script defer src="{{ url_for('static',path='js/teacher/assessment/question_bank/creation_plan.js') }}?v=449"></script>
 <link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/page_heading.css') }}?v=40">
 
 
@@ -64,6 +66,9 @@
 .qb-ai-page button,.qb-ai-primary { padding:10px 18px; border:0; border-radius:8px; background:#2563eb; color:white; font:600 14px/1.5 system-ui; cursor:pointer; text-decoration:none; }
 .qb-ai-page button:disabled { opacity:.6; cursor:wait; }
 .qb-ai-error { padding:14px 18px; border:1px solid #fecaca; background:#fef2f2; color:#991b1b; border-radius:10px; margin-top:18px; }
+.listening-editor { border:1px solid #cbd5e1;border-radius:10px;padding:14px; }
+.listening-editor input[type="checkbox"] { width:auto; }
+.listening-editor[aria-busy="true"] [data-listening-status]::before { content:"◌ "; }
 .qb-ai-page [hidden] { display:none!important; }
 @media(max-width:640px) { .qb-ai-grid { grid-template-columns:minmax(0,1fr); } .qb-ai-card { padding:18px; } }
 </style>
@@ -81,14 +86,17 @@
 
   </div>
 
-  <p class="qb-ai-help">{% if qb_selected_language in ['ru','kk'] %}{{ _('AI создаёт одно задание сразу на казахском и русском языках одним запросом. Обе версии сохраняются вместе как черновик.') }}{% else %}{{ _('AI бір тапсырма дайындайды. Нәтижені өңдеп, тексеруге жібере аласыз.') }}{% endif %}</p>
+  <p class="qb-ai-help">{% if single_language %}{{ mono_notice(single_language) }}{% elif qb_selected_language in ['ru','kk'] %}{{ _('AI создаёт одно задание сразу на казахском и русском языках одним запросом. Обе версии сохраняются вместе как черновик.') }}{% else %}{{ _('AI бір тапсырма дайындайды. Нәтижені өңдеп, тексеруге жібере аласыз.') }}{% endif %}</p>
+  <p class="qb-ai-help" role="status">{{ 'AI за месяц' if ui_language()=='ru' else 'Айлық AI' }} {{ budget.period }}:
+    {{ budget.used }} / {{ budget.limit }} · {{ 'осталось' if ui_language()=='ru' else 'қалды' }} {{ budget.remaining }}{% if budget.reserved %} · {{ 'в работе' if ui_language()=='ru' else 'орындалуда' }} {{ budget.reserved }}{% endif %}.
+    {{ 'Один запрос — до 10 вариантов задания и 32 вопросов или элементов. Ошибки не списываются. Ручное создание и банк доступны без этого лимита.' if ui_language()=='ru' else 'Бір сұрау — 10 тапсырма нұсқасына және 32 сұраққа немесе элементке дейін. Қателер есептелмейді. Қолмен құру және банк бұл шекке кірмейді.' }}</p>
   {% if error %}<div class="qb-ai-error" role="alert">{{ _(error) }} <a href="{{ url_for('teacher_question_bank_ai_create_page') }}" data-sm-action="nav">{{ _('Жаңа сұрау') }}</a></div>{% endif %}
   <section class="qb-ai-card">
     <h2>{{ _('1. Пән және оқу мақсаты') }}</h2>
     {% if teaching_scope %}
     <form method="get" action="{{ url_for('teacher_question_bank_ai_create_page') }}">
       <div class="qb-ai-grid qb-ai-filters">
-        {{ objective_language_select(qb_selected_language,id='qb-ai-scope-language') }}
+        {% if single_language %}{{ fixed_language_select(single_language, 'qb-ai-scope-language') }}{% else %}{{ objective_language_select(qb_selected_language,id='qb-ai-scope-language') }}{% endif %}
         <input type="hidden" name="scope" id="qb-ai-scope" value="{{ scope or '' }}">
         <label for="qb-ai-subject">{{ _('Пән') }}
           <select id="qb-ai-subject" required>
@@ -141,17 +149,18 @@
       <div class="qb-ai-grid">
         <div class="qb-ai-wide">{{ objective_picker(objectives, values.get('objective_id'), qb_selected_language, id='qb-ai-objective') }}</div>
         <div class="qb-ai-wide">{{ creation_plan(ai=true, initial=values.get('creation_plan')) }}</div>
+        {% if single_language %}{% include 'teacher/assessment/question_bank/components/listening_editor.html' %}{% endif %}
         <label class="qb-ai-wide">{{ _('Тақырып (міндетті емес)') }}
           <input type="text" name="title" maxlength="255" value="{{ values.get('title','') }}">
         </label>
         <label class="qb-ai-wide">{{ _('Рисунок для задания (необязательно)') }}
           <input type="file" name="source_image" accept="image/png,image/jpeg,image/webp">
           <img hidden data-ai-source-preview alt="{{ _('Рисунок для задания (необязательно)') }}">
-          <span class="qb-ai-help">{{ _('Один рисунок PNG, JPEG или WebP до 5 МБ. Общий для карточек и обоих языков. Анализ рисунка расходует токены API. После ошибки выберите файл заново.') }}</span>
+          <span class="qb-ai-help">{{ variant_text('Один рисунок PNG, JPEG или WebP до 5 МБ. Общий для всех вариантов задания и создаваемых языковых версий. Анализ рисунка расходует токены API. После ошибки выберите файл заново.') }}</span>
         </label>
-        <fieldset class="qb-ai-wide qb-ai-image-options" data-ai-image-options data-constraint="{{ _('Для рисунков: один тип и одна карточка') }}" hidden>
+        <fieldset class="qb-ai-wide qb-ai-image-options" data-ai-image-options data-constraint="{{ variant_text('Для рисунков: один тип и один вариант задания') }}" hidden>
           <legend>{{ _('Рисунки вариантов ответа A–D') }}</legend>
-          <p class="qb-ai-help">{{ _('Выберите один тип «Выбор изображения» и одну карточку. Загрузите четыре разных рисунка до 5 МБ каждый. AI определит один правильный ответ. Проверьте результат перед отправкой эксперту.') }}</p>
+          <p class="qb-ai-help">{{ variant_text('Выберите один тип «Выбор изображения» и один вариант задания. Загрузите четыре разных рисунка до 5 МБ каждый. AI определит один правильный ответ. Проверьте результат перед отправкой эксперту.') }}</p>
           <div class="qb-ai-image-options__grid">
           {% for letter in ['A','B','C','D'] %}
             <label>{{ letter }}<input type="file" name="image_{{ letter|lower }}" accept="image/png,image/jpeg,image/webp" data-ai-option-file disabled><img hidden data-ai-option-preview alt="{{ letter }}"></label>
@@ -163,7 +172,7 @@
         </label>
       </div>
       <p class="qb-ai-help">{{ _('Нәтиже жоба ретінде сақталады. AI жауабын тексеріп, қажет болса түзетіңіз.') }}</p>
-      <div class="qb-ai-actions"><button type="submit" data-generate data-sm-action="primary">{{ _('AI арқылы құру') }}</button><span data-progress hidden role="status">{{ _('Тапсырма дайындалуда…') }}</span></div>
+      <div class="qb-ai-actions"><button type="submit" data-generate data-quota-blocked="{{ 1 if budget.remaining==0 else 0 }}" {% if budget.remaining==0 %}disabled{% endif %} data-sm-action="primary">{{ _('AI арқылы құру') }}</button><span data-progress hidden role="status">{{ _('Тапсырма дайындалуда…') }}</span></div>
     </form>
   </section>
   {% elif track_pending %}<p class="qb-ai-help">{{ _('Выберите направление и нажмите «Показать учебные цели».') }}</p>
@@ -211,12 +220,13 @@
   if(!form) return;
   let submitting=false;
   form.addEventListener('submit',event=>{
-    if(submitting){event.preventDefault();return;}
+    if(submitting || form.querySelector('[data-generate]').dataset.quotaBlocked==='1'){event.preventDefault();return;}
     submitting=true;form.querySelector('[data-generate]').disabled=true;form.querySelector('[data-progress]').hidden=false;
   });
-  window.addEventListener('pageshow',()=>{submitting=false;form.querySelector('[data-generate]').disabled=false;form.querySelector('[data-progress]').hidden=true;});
+  window.addEventListener('pageshow',()=>{submitting=false;form.querySelector('[data-generate]').disabled=form.querySelector('[data-generate]').dataset.quotaBlocked==='1';form.querySelector('[data-progress]').hidden=true;});
 })();
 </script>
+<script src="{{ url_for('static',path='js/teacher/assessment/question_bank/listening_editor.js') }}?v=448" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/mathlive" defer></script>
 <script src="{{ url_for('static',path='js/teacher/assessment/question_bank/question_bank_objective_picker.js') }}?v=i18n3" defer></script>
 {% endblock %}

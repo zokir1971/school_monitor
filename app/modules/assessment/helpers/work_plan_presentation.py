@@ -15,7 +15,7 @@ def title_values(values, policy):
     result = {lang: str(values.get('title_' + lang, '')).strip() for lang in ('kk', 'ru')}
     if any(len(value) > 255 for value in result.values()):
         raise WorkPlanError('Название на каждом языке должно содержать не более 255 символов.')
-    if any(not result[lang] for lang in required_languages(policy)):
+    if any(not (result.get(lang) or (result['kk'] or result['ru'] if lang=='en' else '')) for lang in required_languages(policy)):
         raise WorkPlanError('Заполните названия на всех языках комплекта.')
     return result
 

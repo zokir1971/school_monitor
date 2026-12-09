@@ -20,7 +20,9 @@ router=APIRouter(prefix='/teacher/question-bank/items',tags=['question-bank-lang
 async def own_item(db,item_id,user_id):
     item=await QuestionBankRepo.get_aggregate_by_id(db,item_id=item_id)
     if item is None or item.created_by_user_id!=user_id:raise HTTPException(404,'Задание или ресурс не найдены либо недоступны.')
-    if code(item.language) not in ['ru','kk']:raise HTTPException(422,'Двуязычная версия доступна для русского и казахского языков.')
+    from app.modules.assessment.services.question_language_policy import monolingual_item
+    if not await monolingual_item(db,item) and code(item.language) not in ['ru','kk']:
+        raise HTTPException(422,'Двуязычная версия доступна для русского и казахского языков.')
     return item
 
 async def workspace(request,db,user,item,*,values=None,error=None,status_code=200):
@@ -58,11 +60,19 @@ async def workspace(request,db,user,item,*,values=None,error=None,status_code=20
 
 @router.get('/{item_id}/languages',name='teacher_question_languages')
 async def language_page(request:Request,item_id:int,db=Depends(get_db),user=Depends(require_teacher_workspace)):
-    return await workspace(request,db,user,await own_item(db,item_id,user.id))
+    item=await own_item(db,item_id,user.id)
+    from app.modules.assessment.services.question_language_policy import monolingual_item
+    if await monolingual_item(db,item):
+        return RedirectResponse(request.url_for('teacher_question_bank_item_edit_page',item_id=item_id),303)
+    return await workspace(request,db,user,item)
 
 @router.post('/{item_id}/languages',name='teacher_question_languages_save')
 async def language_save(request:Request,item_id:int,db=Depends(get_db),user=Depends(require_teacher_workspace)):
-    item=await own_item(db,item_id,user.id);form=await request.form()
+    item=await own_item(db,item_id,user.id)
+    from app.modules.assessment.services.question_language_policy import monolingual_item
+    if await monolingual_item(db,item):
+        return RedirectResponse(request.url_for('teacher_question_bank_item_edit_page',item_id=item_id),303)
+    form=await request.form()
     values={key:value for key,value in form.items() if key.startswith('f') and key[1:].isdigit()}
     try:
         await save_variant(db,item,user_id=user.id,source_hash=str(form.get('source_hash','')),values=values)
@@ -77,6 +87,9 @@ async def language_save(request:Request,item_id:int,db=Depends(get_db),user=Depe
 @router.post('/{item_id}/languages/ai',name='teacher_question_languages_ai')
 async def language_ai(request:Request,item_id:int,db=Depends(get_db),user=Depends(require_teacher_workspace)):
     item=await own_item(db,item_id,user.id)
+    from app.modules.assessment.services.question_language_policy import monolingual_item
+    if await monolingual_item(db,item):
+        return RedirectResponse(request.url_for('teacher_question_bank_item_edit_page',item_id=item_id),303)
     form=await request.form();user_id=user.id
     notice=None
     try:

@@ -16,7 +16,7 @@ def filters_from(values):
     if result['work_type'] not in ('','baseline','sor','soch'):raise WorkPlanError('Некорректный тип оценивания. / Бағалау түрі қате.')
     for key,allowed in (
         ('education_track',('','general','emn','ogn')),
-        ('language_policy',('','auto','both','kk','ru')),
+        ('language_policy',('','auto','both','kk','ru','en')),
         ('input_mode',('','manual','online')),
         ('sort',('updated','created','title','id_desc')),
     ):

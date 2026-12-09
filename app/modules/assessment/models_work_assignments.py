@@ -22,7 +22,7 @@ class AssessmentWorkParticipant(Base):
     __tablename__ = 'assessment_work_participants'
     __table_args__ = (
         UniqueConstraint('work_plan_id', 'student_id', name='uq_work_plan_student'),
-        CheckConstraint("language IN ('kk','ru') AND variant_no BETWEEN 1 AND 10", name='ck_work_participant_values'),
+        CheckConstraint("language IN ('kk','ru','en') AND variant_no BETWEEN 1 AND 10", name='ck_work_participant_values'),
         Index('ix_work_participant_assignment', 'assignment_id', 'id'),
         Index('ix_work_participant_plan_id', 'work_plan_id', 'id'),
         Index('ix_work_participant_class_variant', 'work_plan_id', 'school_class_id', 'variant_no'),

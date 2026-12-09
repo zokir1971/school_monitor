@@ -6,7 +6,7 @@ from app.modules.assessment.helpers.ai_education_track import selected_track
 from decimal import Decimal
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from app.db.session import async_session_maker
+from app.db.session import async_session_maker, get_db
 from app.modules.users.deps import require_teacher_workspace
 from app.modules.users.models import User
 from app.modules.assessment.enums import AssessmentLanguage, AssessmentQuestionDifficulty, AssessmentQuestionType
@@ -57,6 +57,14 @@ async def page(request, user, *, scope=None, quarter=1, token=None, values=None,
             staff_member_id=member,
         )
 
+        from app.modules.assessment.services.question_language_policy import task_language
+        from app.modules.assessment.services.ai_monthly_quota import status as quota_status
+        budget=await quota_status(db,user.id)
+        single_language=await task_language(db,sid) if sid else None
+        if single_language:
+            selected_language=AssessmentLanguage(single_language)
+            values['language']=selected_language.value
+        listening_sources=[]
         objectives = []
 
         if sid is not None and grade is not None:
@@ -80,6 +88,10 @@ async def page(request, user, *, scope=None, quarter=1, token=None, values=None,
                     quarter=quarter,
                     education_track=track,
                 )
+        if single_language and objectives:
+            from sqlalchemy import select
+            from app.modules.assessment.models_listening import ListeningSource
+            listening_sources=list((await db.scalars(select(ListeningSource).where(ListeningSource.user_id==user.id,ListeningSource.subject_id==sid,ListeningSource.state.in_(('ready','confirmed'))).order_by(ListeningSource.created_at.desc()).limit(30))).all())
     # Do not create unused tokens until a full educational context is selected.
     if token is None and objectives:
         token = await Service.issue(session_factory=async_session_maker, user_id=user.id)
@@ -87,10 +99,17 @@ async def page(request, user, *, scope=None, quarter=1, token=None, values=None,
         'user': user, 'teaching_scope': context.teaching_scope, 'objectives': objectives,
         'scope': scope, 'subject_id': sid, 'grade_level': grade, 'quarter': quarter, 'token': token,
         'education_track': education_track, 'track_pending': track_pending,
+        'budget':budget,'single_language':single_language,'listening_sources':listening_sources,'listening_csrf': request.cookies.get('listening_author_csrf') or __import__('secrets').token_urlsafe(32),
         'values': values or {}, 'error': error, 'selected_language': selected_language.value,
         'question_types': list(AssessmentQuestionType),
         'difficulties': list(AssessmentQuestionDifficulty), 'languages': list(AssessmentLanguage),
     })
+    from .listening_source_web import COOKIE
+    csrf=request.cookies.get(COOKIE)
+    if not csrf:
+        # Match the value already rendered into this response's page context.
+        csrf=response.context['listening_csrf']
+    response.set_cookie(COOKIE,csrf,httponly=True,samesite='strict',secure=request.url.scheme=='https')
     response.status_code = status_code
     response.headers['Cache-Control'] = 'no-store'
     return response
@@ -100,7 +119,7 @@ def result_url(request, row):
     if row['status']=='completed' and len(row.get('item_ids') or []) > 1:
         return str(request.url_for('teacher_question_bank_ai_status_page',token=row['token']))
     if row['status'] == 'completed' and row['item_id'] is not None:
-        name = ('teacher_question_languages' if row.get('item_language') in ('ru', 'kk')
+        name = ('teacher_question_languages' if row.get('item_language') in ('ru', 'kk') and row.get('item_requires_bilingual',True)
                 else 'teacher_question_bank_item_edit_page') if row.get('item_status', 'draft') in (
             'draft', 'rejected') else 'teacher_question_bank_item_detail_page'
         return str(request.url_for(name, item_id=row['item_id']))
@@ -122,15 +141,24 @@ async def ai_generate(request: Request, token: str = Form(...), subject_id: int 
                       difficulty: AssessmentQuestionDifficulty = Form(AssessmentQuestionDifficulty.BASIC), language: AssessmentLanguage = Form(...),
                       max_score: Decimal = Form(Decimal("1")), title: str = Form(''), additional_requirements: str = Form(''),
                       education_track: str | None = Form(None),
+                      listening_source_id: str = Form('',max_length=32), listening_text: str = Form(''), listening_mode: str = Form(''),
                       source_image: UploadFile | None = File(None),
                       image_a: UploadFile | None = File(None), image_b: UploadFile | None = File(None),
                       image_c: UploadFile | None = File(None), image_d: UploadFile | None = File(None),
-                      user: User = Depends(require_teacher_workspace)):
+                      db=Depends(get_db), user: User = Depends(require_teacher_workspace)):
     member = staff_id(user)
+    await db.commit()  # Release authentication reads before long provider IO.
     data = TeacherAIQuestionInputDTO(subject_id, grade_level, quarter, objective_id,
                                      question_type, difficulty, language, max_score, title, additional_requirements,
                                      education_track)
+    if listening_mode=='1':
+        from app.modules.assessment.helpers.listening_contract import normalize_source_text
+        listening_text=normalize_source_text(listening_text)
+        data=replace(data,listening_source_id=listening_source_id or None,listening_text=listening_text)
     try:
+        if listening_mode=='1':
+            from app.modules.assessment.helpers.listening_contract import source_text
+            source_text(listening_text)  # Count canonical newlines before quota/provider calls.
         raw_plan = (await request.form()).get('creation_plan')
         if raw_plan is not None:
             plan = parse_plan(raw_plan, ai=True)
@@ -177,6 +205,7 @@ async def ai_generate(request: Request, token: str = Form(...), subject_id: int 
                                   'difficulty': difficulty.value, 'language': language.value,
                                   'max_score': str(max_score),
                                   'title': title, 'additional_requirements': additional_requirements,
+                                  'listening_source_id':listening_source_id,'listening_text':listening_text,'listening_mode':listening_mode,
                                   'creation_plan': (await request.form()).get('creation_plan','')},
                           error=str(exc),
                           status_code=400, language=language, education_track=education_track)
@@ -245,7 +274,11 @@ async def ai_recovery_submit(request: Request, token: str, index: int = Form(...
     except (ValueError, TypeError, KeyError, IndexError) as exc:
         raise HTTPException(400, str(exc)) from exc
     if item_id is not None:
-        return RedirectResponse(str(request.url_for('teacher_question_languages',item_id=item_id)),status_code=303)
+        from app.modules.assessment.repositories.question_bank_repo import QuestionBankRepo
+        async with async_session_maker() as db:
+            item=await QuestionBankRepo.get_aggregate_by_id(db,item_id=item_id)
+            destination='teacher_question_languages' if item and item.requires_bilingual else 'teacher_question_bank_item_edit_page'
+        return RedirectResponse(str(request.url_for(destination,item_id=item_id)),status_code=303)
     return RedirectResponse(str(request.url_for('teacher_ai_recovery_page',token=token))+f'?index={index}',status_code=303)
 
 
@@ -271,3 +304,6 @@ async def ai_recovery_import(request: Request, token: str, diagnostic: UploadFil
     finally:
         await diagnostic.close()
     return RedirectResponse(str(request.url_for('teacher_ai_recovery_page',token=token)),status_code=303)
+
+from .listening_source_web import router as listening_router
+router.include_router(listening_router)

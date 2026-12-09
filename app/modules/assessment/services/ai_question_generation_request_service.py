@@ -61,8 +61,14 @@ class AIQuestionGenerationRequestService:
                 f"AssessmentBlueprint {blueprint_id} not found."
             )
 
-        return AIQuestionGenerationRequestBuilder.build(
+        request = AIQuestionGenerationRequestBuilder.build(
             blueprint=blueprint,
             additional_requirements=additional_requirements,
         )
-    
+        from dataclasses import replace
+        from .question_language_policy import task_language, require_subject_language
+        language = await task_language(db, request.subject_id)
+        if language:
+            require_subject_language(request.language, language)
+            request=replace(request,requires_bilingual=False)
+        return request

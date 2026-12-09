@@ -1,0 +1,17 @@
+{% set ru=ui_language()=='ru' %}
+<fieldset class="qb-ai-wide listening-editor" data-listening-editor data-language="{{ qb_selected_language }}" data-csrf="{{ listening_csrf }}" data-generate-url="{{ url_for('teacher_listening_generate') }}" data-status-base="{{ url_for('teacher_listening_status',source_id='00000000000000000000000000000000') }}" data-confirm-base="{{ url_for('teacher_listening_confirm',source_id='00000000000000000000000000000000') }}">
+<legend><label><input type="checkbox" name="listening_mode" value="1" data-listening-enabled {% if values.get('listening_mode')=='1' %}checked{% endif %}> {{ 'Задания по аудио: текст → озвучивание → проверка → задания' if ru else 'Аудио бойынша тапсырмалар: мәтін → дыбыстау → тексеру → тапсырмалар' }}</label></legend>
+<div data-listening-body hidden>
+{% if listening_sources %}<label>{{ 'Использовать мою сохранённую запись — без нового запроса AI' if ru else 'Сақталған жазбамды пайдалану — жаңа AI сұрауынсыз' }}<select data-listening-saved><option value="">{{ 'Новый текст' if ru else 'Жаңа мәтін' }}</option>{% for source in listening_sources %}<option value="{{ source.id }}">{{ source.created_at.strftime('%d.%m.%Y') }} · {{ source.text[:80] }}{% if source.text|length>80 %}…{% endif %}</option>{% endfor %}</select></label>{% endif %}
+<p>{{ 'Введите исходный текст на языке предмета. Ученик получит аудио и вопросы, без исходного текста. Один подтверждённый аудиофайл используется для всех создаваемых вариантов.' if ru else 'Бастапқы мәтінді пән тілінде енгізіңіз. Оқушы аудио мен сұрақтарды алады, бастапқы мәтін көрсетілмейді. Бір расталған аудиофайл барлық жасалатын нұсқаларда пайдаланылады.' }}</p>
+<label>{{ 'Текст для озвучивания' if ru else 'Дыбысталатын мәтін' }}<textarea name="listening_text" rows="7" data-listening-text aria-describedby="listening-text-count">{{ values.get('listening_text','') }}</textarea></label>
+<p id="listening-text-count" data-listening-count role="status" aria-live="polite"></p>
+<p>{{ '20–3000 символов. Озвучивание — отдельный запрос AI: учитывается в том же месячном лимите. Ошибки не списываются. Повторное прослушивание и подтверждение запрос не расходуют.' if ru else '20–3000 таңба. Дыбыстау — бөлек AI сұрауы: сол айлық шекке кіреді. Қателер есептелмейді. Қайта тыңдау және растау сұрауды жұмсамайды.' }}</p>
+<input type="hidden" name="listening_source_id" data-listening-id value="{{ values.get('listening_source_id','') }}">
+<button type="button" data-listening-speak>{{ 'Озвучить текст' if ru else 'Мәтінді дыбыстау' }}</button>
+<p role="status" aria-live="polite" data-listening-status></p><p data-listening-budget></p>
+<div data-listening-preview hidden><audio controls preload="none" data-listening-player style="max-width:100%"></audio><p>{{ 'Голос создан AI. Прослушайте запись полностью, проверьте произношение и соответствие исходному тексту.' if ru else 'Дауыс AI арқылы жасалған. Жазбаны толық тыңдап, айтылуын және бастапқы мәтінге сәйкестігін тексеріңіз.' }}</p>
+<details><summary>{{ 'Текст, произнесённый AI' if ru else 'AI айтқан мәтін' }}</summary><pre data-listening-spoken style="white-space:pre-wrap"></pre></details>
+<label><input type="checkbox" data-listening-reviewed> {{ 'Я прослушал аудио и проверил соответствие исходному тексту.' if ru else 'Аудионы тыңдап, бастапқы мәтінге сәйкестігін тексердім.' }}</label>
+<button type="button" data-listening-confirm disabled>{{ 'Подтвердить аудио' if ru else 'Аудионы растау' }}</button></div>
+</div></fieldset>

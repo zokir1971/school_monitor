@@ -77,6 +77,8 @@ class TeacherAIQuestionWebService:
                 if datetime.now(timezone.utc) - row['created_at'] > timedelta(hours=1):
                     raise ValueError('Сұрау мерзімі аяқталған. Бетті жаңартыңыз.')
                 request = await Single.build_request(db, staff_member_id=staff_member_id, data=data)
+                from . import ai_monthly_quota as quota
+                await quota.reserve(db,user_id,'teacher:'+token)
                 await Repo.claim(db, token=token, user_id=user_id, fingerprint=digest)
                 await db.commit()
             except Exception:
@@ -105,7 +107,8 @@ class TeacherAIQuestionWebService:
                     )
                     await LearningObjectiveTableImportRepo.assign_item_quarter(db, item_ids=list(result.item_ids), quarter=data.quarter)
                     await save_generated_variants(db, item_ids=list(result.item_ids), response=response,
-                        user_id=user_id, language=data.language)
+                        user_id=user_id, language=data.language, requires_bilingual=request.requires_bilingual)
+                    await quota.consume(db,user_id,'teacher:'+token)
                     await Repo.complete(db, token=token, user_id=user_id,
                                         item_id=result.item_ids[0], warnings=result.warnings, item_ids=list(result.item_ids))
                     await db.commit()
@@ -125,6 +128,7 @@ class TeacherAIQuestionWebService:
                             proposal = None
                         if proposal is not None:
                             await Repo.save_proposal(db, token=token, user_id=user_id, proposal=proposal)
+                    await quota.release(db,user_id,'teacher:'+token)
                     await Repo.fail(db, token=token, user_id=user_id,
                                     error_code=str(getattr(exc, 'code', type(exc).__name__)))
                     await db.commit()
@@ -134,4 +138,3 @@ class TeacherAIQuestionWebService:
                 raise
             logger.exception('Teacher AI request failed; token=%s', token)
         return await cls.status(session_factory=session_factory, token=token, user_id=user_id)
-

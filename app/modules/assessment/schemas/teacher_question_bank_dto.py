@@ -232,6 +232,7 @@ class TeacherQuestionBankLearningObjectiveDTO:
     title_ru: str | None
     title_segments_kz: tuple[dict[str, str], ...] = ()
     title_segments_ru: tuple[dict[str, str], ...] = ()
+    equivalence_key: str = ""
 
 # =========================================================
 # CREATE CONTEXT

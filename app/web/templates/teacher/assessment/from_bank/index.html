@@ -14,12 +14,12 @@
 {% for scope in teaching_scope %}{% set scope_value=scope.subject_id|string ~ ':' ~ scope.grade_level|string %}
 <option value="{{ scope_value }}" {% if values.get('scope')==scope_value %}selected{% endif %}>{{ qb_subject_name(scope) }} · {{ scope.grade_level }}</option>{% endfor %}
 </select></label>
-<label>{{ _('Язык заданий') }}<select name="language" required><option value="">{{ _('Выберите язык заданий') }}</option><option value="ru" {% if values.get('language')=='ru' %}selected{% endif %}>Русский</option><option value="kk" {% if values.get('language')=='kk' %}selected{% endif %}>Қазақша</option></select></label>
+<label>{{ _('Язык заданий') }}<select name="language" required><option value="">{{ _('Выберите язык заданий') }}</option><option value="ru" {% if values.get('language')=='ru' %}selected{% endif %}>Русский</option><option value="kk" {% if values.get('language')=='kk' %}selected{% endif %}>Қазақша</option><option value="en" {% if values.get('language')=='en' %}selected{% endif %}>English</option></select></label>
 </div><div class="bank-actions"><button class="bank-button" type="submit" data-sm-action="primary">{{ _('Создать черновик и выбрать задания') }}</button></div>
 </form>
 </section>
 <section><h2>{{ _('Мои работы из банка') }}</h2><ul class="bank-list">
-{% for assessment in assessments %}<li><a href="{{ url_for('teacher_assessment_bank_workspace', assessment_id=assessment.id) }}" data-sm-action="nav">{{ assessment.title }} · {{ 'Қазақша' if assessment.settings.bank_language=='kk' else 'Русский' }} · {{ assessment_enum_label(assessment.status) }}</a></li>
+{% for assessment in assessments %}<li><a href="{{ url_for('teacher_assessment_bank_workspace', assessment_id=assessment.id) }}" data-sm-action="nav">{{ assessment.title }} · {{ {'kk':'Қазақша','ru':'Русский','en':'English'}[assessment.settings.bank_language] }} · {{ assessment_enum_label(assessment.status) }}</a></li>
 {% else %}<li>{{ _('Работ из банка пока нет.') }}</li>{% endfor %}
 </ul></section>
 {% endblock %}

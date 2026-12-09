@@ -39,6 +39,8 @@ def compile_presentation(rows, language):
         q = dict(number=qi+1, question_type=t, max_score=str(row['max_score']),
                  segments=segments(p.get('text_segments')) or [{'type':'text','text':p.get('text','')}],
                  instruction=p.get('instruction') or '', blocks=[], bank=[])
+        from .listening_contract import validate_public
+        if content.get('_listening'):q['audio']=validate_public(content['_listening'])
         private.append(dict(question_type=t, max_score=str(row['max_score']), payload=p, objectives=copy.deepcopy(row.get('objectives',[]))))
 
         def control(kind, target, choices=None, correct=None, multi=False):
@@ -85,7 +87,7 @@ def compile_presentation(rows, language):
         elif t=='true_false':
             for n,part in enumerate(content.get('statements',[{}]),1):
                 c=control('boolean',['values',part['id']] if 'id' in part else ['value'])
-                c['choices']=[dict(token='true',label='Верно' if language=='ru' else 'Дұрыс',segments=[]),dict(token='false',label='Неверно' if language=='ru' else 'Бұрыс',segments=[])]
+                c['choices']=[dict(token='true',label='True' if language=='en' else 'Верно' if language=='ru' else 'Дұрыс',segments=[]),dict(token='false',label='False' if language=='en' else 'Неверно' if language=='ru' else 'Бұрыс',segments=[])]
                 block(part.get('segments'),[c],n if 'id' in part else None)
         elif t in ('number','formula'):
             for n,part in enumerate(content.get('parts',[content]),1):

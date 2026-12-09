@@ -52,3 +52,6 @@ assessment_router.include_router(diagnostic_sessions_router)
 
 # Every operational assessment route inherits the feature gate.
 router.include_router(assessment_router)
+
+from .ai_limits_web import router as ai_limits_router
+router.include_router(ai_limits_router)

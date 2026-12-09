@@ -9,7 +9,7 @@
   {% elif run.status == 'completed' %}
     {% if run.item_ids and run.item_ids|length > 1 %}
       <p>{{ _('Набор сохранён. Каждое задание можно редактировать, переводить и отправлять на проверку отдельно.') }}</p>
-      <ol>{% for item_id in run.item_ids %}<li><a href="{{ url_for('teacher_question_languages',item_id=item_id) if run.item_language in ['ru','kk'] else url_for('teacher_question_bank_item_edit_page',item_id=item_id) }}" data-sm-action="nav">{{ _('Задание') }} #{{ item_id }}</a></li>{% endfor %}</ol>
+      <ol>{% for item_id in run.item_ids %}<li><a href="{{ url_for('teacher_question_languages',item_id=item_id) if run.item_language in ['ru','kk'] and run.item_requires_bilingual else url_for('teacher_question_bank_item_edit_page',item_id=item_id) }}" data-sm-action="nav">{{ _('Задание') }} #{{ item_id }}</a></li>{% endfor %}</ol>
     {% elif edit_url %}<p>{{ _('Тапсырма жоба ретінде сақталды.') }}</p><a href="{{ edit_url }}" data-sm-action="edit">{{ _('Тапсырманы өңдеу →') }}</a>
     {% else %}<p>{{ _('Бұл сұрау аяқталған, бірақ тапсырма енді қолжетімсіз.') }}</p>{% endif %}
     {% if run.warnings %}<ul>{% for warning in run.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>{% endif %}
@@ -19,10 +19,14 @@
       <p><a class="btn btn-primary" href="{{ url_for('teacher_ai_recovery_page',token=run.token) }}" data-sm-action="nav">{{ _('Открыть полученные задания') }}</a></p>
     {% else %}
     <p role="alert">{{ _('Тапсырманы құру мүмкін болмады.') }}</p>
-    {% if run.error_code in ['authentication_error','rate_limit','configuration_error'] %}<p>{{ _('AI қызметі қазір қолжетімсіз. Әкімшіге хабарласыңыз.') }}</p>
+    {% if run.error_code in ['invalid_prompt','refusal'] %}
+    <p>{{ 'Сервис AI отклонил запрос при проверке содержания. Задания не получены. Сообщите администратору выбранную учебную цель и параметры. Этот запрос не учитывается в месячном лимите.' if ui_language()=='ru' else 'AI қызметі мазмұнды тексеру кезінде сұрауды қабылдамады. Тапсырмалар алынған жоқ. Әкімшіге таңдалған оқу мақсаты мен параметрлерді хабарлаңыз. Бұл сұрау айлық шекке есептелмейді.' }}</p>
+    {% elif run.error_code=='api_error' %}
+    <p>{{ 'Сервис AI вернул ошибку. Ответ с заданиями не получен. Администратор может уточнить причину в журнале приложения. Этот запрос не учитывается в месячном лимите.' if ui_language()=='ru' else 'AI қызметі қатені қайтарды. Тапсырмалар бар жауап алынған жоқ. Әкімші себебін қолданба журналынан нақтылай алады. Бұл сұрау айлық шекке есептелмейді.' }}</p>
+    {% elif run.error_code in ['authentication_error','rate_limit','configuration_error'] %}<p>{{ _('AI қызметі қазір қолжетімсіз. Әкімшіге хабарласыңыз.') }}</p>
     {% elif run.error_code in ['timeout','connection_error'] %}<p>{{ _('AI қызметімен байланыс үзілді. Кейінірек жаңа сұрау жасап көріңіз.') }}</p>
     {% else %}<p>{{ _('AI нәтижесі тексеруден өтпеді немесе сақтау кезінде қате болды. Жаңа сұрау жасап көріңіз.') }}</p>{% endif %}
-    <details style="margin-top:20px"><summary>{{ _('Загрузить сохранённый ответ без запроса к AI') }}</summary>
+    {% if run.error_code not in ['invalid_prompt','refusal','api_error'] %}<details style="margin-top:20px"><summary>{{ _('Загрузить сохранённый ответ без запроса к AI') }}</summary>
       <p>{{ _('Выберите диагностический JSON этого набора. Укажите исходную четверть и направление обучения для 10–11 классов.') }}</p>
       <form method="post" enctype="multipart/form-data" action="{{ url_for('teacher_ai_recovery_import',token=run.token) }}">
         <label>{{ _('Диагностический JSON') }} <input type="file" name="diagnostic" accept=".json,application/json" required></label>
@@ -30,7 +34,7 @@
         <label>{{ _('Направление обучения') }} <select name="education_track"><option value="">{{ _('Для 1–9 классов') }}</option><option value="general">{{ _('Общее') }}</option><option value="emn">{{ _('Естественно-математическое') }}</option><option value="ogn">{{ _('Общественно-гуманитарное') }}</option></select></label>
         <button type="submit" data-sm-action="primary">{{ _('Загрузить для проверки') }}</button>
       </form>
-    </details>
+    </details>{% endif %}
     {% endif %}
   {% else %}<p>{{ _('Бұл сұрау әлі жіберілмеген.') }}</p>{% endif %}
   <p><a href="{{ url_for('teacher_question_bank_ai_create_page') }}" data-sm-action="primary">{{ _('Жаңа тапсырма құру') }}</a> · <a href="{{ url_for('teacher_question_bank_page') }}" data-sm-action="nav">{{ _('Тапсырмалар банкі') }}</a></p>

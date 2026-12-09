@@ -14,11 +14,19 @@ def validate_payload(item,payload):
         content=payload['content'],answer_key=payload['answer_key'],grading_settings=payload['grading_settings'],max_score=item.max_score)
 
 async def require_bilingual_ready(db,item,expected_status):
-    if not getattr(item,'requires_bilingual',False) or code(item.language) not in ['ru','kk']:return
+    if not getattr(item,'requires_bilingual',False) or code(item.language) not in ['ru','kk','en']:return
     # Serializes translation edits with submission/approval, including stale source checks.
     await db.execute(select(QuestionBankItem.__table__.c.id).where(QuestionBankItem.__table__.c.id==item.id).with_for_update())
     await db.refresh(item,attribute_names=[*FIELDS,'subject_id','grade_level','quarter','question_type','difficulty','max_score','language','status','requires_bilingual','objectives'])
     if item.status!=expected_status:raise ValueError('Статус задания изменился. Обновите страницу.')
+    from .question_language_policy import monolingual_item
+    if await monolingual_item(db,item):
+        # Explicit review transition adopts the current subject policy. Existing
+        # variants remain stored; the bank must not reintroduce a RU prerequisite.
+        item.requires_bilingual=False
+        await db.flush()
+        return
+    if code(item.language) not in ['ru','kk']:return
     variant=await get_variant(db,item)
     if variant is None:raise ValueError('Сохраните русскую и казахскую версии перед отправкой на проверку.')
     if variant.source_fingerprint!=fingerprint(item):raise ValueError('Исходное задание изменилось. Сверьте и сохраните перевод заново.')
@@ -26,6 +34,9 @@ async def require_bilingual_ready(db,item,expected_status):
 
 async def save_variant(db,item,*,user_id,source_hash,values):
     if item.created_by_user_id!=user_id:raise PermissionError('Нет доступа к переводу задания.')
+    from .question_language_policy import monolingual_item
+    if await monolingual_item(db,item):
+        raise ValueError('Для этого предмета перевод задания не требуется. / Бұл пән үшін тапсырманы аудару қажет емес.')
     await db.execute(select(QuestionBankItem.__table__.c.id).where(QuestionBankItem.__table__.c.id==item.id).with_for_update())
     await db.refresh(item,attribute_names=[*FIELDS,'subject_id','grade_level','quarter','question_type','difficulty','max_score','language','status','requires_bilingual','objectives'])
     if item.status not in [QuestionBankItemStatus.DRAFT,QuestionBankItemStatus.REJECTED]:raise ValueError('Перевод можно менять только в черновике или после отклонения.')

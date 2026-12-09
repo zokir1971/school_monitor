@@ -1,3 +1,4 @@
+{% from 'teacher/assessment/question_bank/components/listening_audio.html' import listening_player with context %}
 {% from 'teacher/assessment/question_bank/components/objective_picker.html' import objective_picker with context %}
 {% from 'teacher/assessment/question_bank/components/objective_preview.html' import objective_preview, objective_language_select, objective_options, objective_choice_previews with context %}
 {% extends "base.html" %}
@@ -1010,6 +1011,7 @@
 
             <div class="qb-question-card__text">
               <strong>{{ _('Тапсырма мәтіні:') }}</strong>
+{{ listening_player(item) }}
               <div>{{ catalog_segments(item.text_segments, item.text) }}</div>
             </div>
 

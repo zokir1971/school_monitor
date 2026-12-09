@@ -10,3 +10,11 @@
 
 .qb-plan-row {grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end}
 .qb-plan-row [hidden] {display:none!important}
+
+.qb-plan-rubric {grid-column:1/-1;min-width:0;margin:0;padding:12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff}
+.qb-plan-rubric legend {padding:0 6px;font-weight:600}
+.qb-plan-rubric p {margin:0 0 12px}
+.qb-rubric-row {display:grid;grid-template-columns:minmax(160px,2fr) minmax(220px,3fr) minmax(75px,.65fr);gap:12px;align-items:start;margin:10px 0}
+.qb-plan-row .qb-rubric-row textarea {box-sizing:border-box;width:100%;min-height:76px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;resize:vertical}
+.qb-plan-row [aria-invalid="true"] {border-color:#b42318}
+@media(max-width:640px){.qb-rubric-row {grid-template-columns:1fr}.qb-plan-rubric {padding:10px}}

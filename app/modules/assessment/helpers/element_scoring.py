@@ -83,17 +83,33 @@ def inject_parameters(raw, request):
     for question,slot in zip(raw.get('questions',[]),slots):
         if not isinstance(question,dict) or not weighted(slot):continue
         meta=parameters(slot['question_type'],slot)
-        grading=question.get('grading_settings')
+        kind=slot['question_type']
+        # Only a missing, server-owned single-choice policy can be reconstructed.
+        # Explicit null/non-object settings, contradictory policies and all answer
+        # content still fail validation. Historical unweighted items are untouched.
+        if ('grading_settings' not in question and kind=='single_choice'
+                and question.get('question_type')==kind):
+            grading={'single_choice_score_policy':'per_part_v1','partial_credit':True}
+        else:
+            grading=question.get('grading_settings')
         if not isinstance(grading,dict):raise ValueError('grading_settings must be an object.')
+        grading=deepcopy(grading)
+        # The earlier prompt used this descriptive label in the plan. Accept it
+        # only when it exactly agrees with the authoritative requested weight.
+        if kind=='single_choice' and 'points_per_correct_element' in grading:
+            value=grading.pop('points_per_correct_element')
+            if integer(value)!=meta['points_per_element']:
+                raise ValueError('AI changed requested scoring parameters: points_per_element')
         for name,value in meta.items():
             if name in grading and grading[name]!=value:raise ValueError('AI changed requested scoring parameters: '+name)
-        kind=slot['question_type']
         if kind in COUNTED:
             if grading.get('partial_credit',True) is not True:raise ValueError('AI changed partial_credit.')
             grading={**grading,'partial_credit':True}
         if kind=='multiple_choice':
             if grading.get('partial_credit',False) is not False:raise ValueError('AI changed exact-set grading.')
             grading={**grading,'partial_credit':False}
+        from .teacher_rubric import inject_teacher_criteria
+        grading = inject_teacher_criteria(grading, slot, bilingual=request.requires_bilingual)
         question['grading_settings']={**grading,**meta}
     return raw
 

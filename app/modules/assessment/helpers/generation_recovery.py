@@ -54,8 +54,8 @@ def bounded_json(raw):
 
 
 def make_proposal(raw, request, data):
-    if request.language.value not in ('ru','kk'):
-        raise ValueError('Восстановление рассчитано на двуязычные задания RU/KZ.')
+    if request.language.value not in ('ru','kk','en') or (request.requires_bilingual and request.language.value == 'en'):
+        raise ValueError('Неподдерживаемый язык или режим восстановления задания.')
     parsed = expand_inline_response(bounded_json(raw))
     questions = parsed.get('questions')
     if not isinstance(questions, list) or not 1 <= len(questions) <= 10:
@@ -70,13 +70,14 @@ def isolated(proposal, index, edited=None, request=None):
         raise ValueError('Задание отсутствует в исходном плане.')
     raw = proposal['raw']
     question = deepcopy(raw['questions'][index])
-    translation = raw['translation']
+    translation = raw['translation'] if request.requires_bilingual else {'questions':[None]*len(raw['questions']), 'language':request.language.value}
     key = 'text_maps' if 'text_maps' in translation else 'questions'
     other = deepcopy(translation[key][index])
     if edited is not None:
-        if not isinstance(edited, dict) or set(edited) != {'source', 'translation'}:
+        expected={'source','translation'} if request.requires_bilingual else {'source'}
+        if not isinstance(edited, dict) or set(edited) != expected:
             raise ValueError('Редактор должен содержать исходное задание и перевод.')
-        question, other = deepcopy(edited['source']), deepcopy(edited['translation'])
+        question, other = deepcopy(edited['source']), deepcopy(edited.get('translation'))
     slot = request.creation_plan[index] if request.creation_plan else dict(
         question_type=request.question_types[0].question_type.value,
         max_score=str(request.max_score), difficulty=proposal['input']['difficulty'])
@@ -85,20 +86,26 @@ def isolated(proposal, index, edited=None, request=None):
         objectives=tuple(replace(o, question_count=1, max_score=score) for o in request.objectives),
         question_types=(AIQuestionGenerationTypeDTO(AssessmentQuestionType(slot['question_type']), 1, score),),
         creation_plan=(dict(slot),))
+    if not request.requires_bilingual:
+        return one,dict(questions=[question])
     return one, dict(questions=[question], translation=dict(language=translation['language'], **{key: [other]}))
 
 
 def validate_slot(proposal, index, edited=None, request=None):
-    from app.modules.assessment.ai.bilingual_generation_provider import parse_bilingual
+    from app.modules.assessment.ai.bilingual_generation_provider import parse_bilingual, parse_monolingual
     from app.modules.assessment.ai.question_validation_pipeline import AIQuestionValidationPipeline
     one, raw = isolated(proposal, index, edited, request)
-    response = parse_bilingual(json.dumps(raw, ensure_ascii=False), one)
+    response = (parse_bilingual if one.requires_bilingual else parse_monolingual)(json.dumps(raw, ensure_ascii=False), one)
     AIQuestionValidationPipeline.validate(response)
     return one, response
 
 
 def slot_editor(proposal, index):
     _, raw = isolated(proposal, index)
+    if 'translation' not in raw:
+        from .generated_choice_duplicates import normalize_exact_choice_duplicates
+        normalized, _ = normalize_exact_choice_duplicates(raw)
+        return {'source':normalized['questions'][0]}
     key = 'text_maps' if 'text_maps' in raw['translation'] else 'questions'
     source, other = raw['questions'][0], raw['translation'][key][0]
     # Add empty controls for missing allowed text-map fields, without repairing
@@ -117,6 +124,10 @@ def slot_editor(proposal, index):
 def update_slot(proposal, index, edited):
     updated = deepcopy(proposal)
     _, raw = isolated(proposal, index, edited)
+    if 'translation' not in raw:
+        updated['raw']['questions'][index] = raw['questions'][0]
+        updated['revision'] += 1
+        return updated
     key = 'text_maps' if 'text_maps' in raw['translation'] else 'questions'
     updated['raw']['questions'][index] = raw['questions'][0]
     updated['raw']['translation'][key][index] = raw['translation'][key][0]

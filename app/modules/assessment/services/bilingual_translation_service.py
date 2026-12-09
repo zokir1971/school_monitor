@@ -12,6 +12,9 @@ async def request_translation(db,item,*,user_id,source_hash,attempt_token,transl
     if not isinstance(attempt_token,str) or not re.fullmatch('[0-9a-f]{32}',attempt_token):
         raise ValueError('Состав полей перевода изменился. Обновите страницу.')
     if item.created_by_user_id!=user_id:raise PermissionError('Нет доступа к переводу задания.')
+    from .question_language_policy import monolingual_item
+    if await monolingual_item(db,item):
+        raise ValueError('Для этого предмета перевод задания не требуется. / Бұл пән үшін тапсырманы аудару қажет емес.')
     if item.status not in [QuestionBankItemStatus.DRAFT,QuestionBankItemStatus.REJECTED]:
         raise ValueError('Перевод можно менять только в черновике или после отклонения.')
     if fingerprint(item)!=source_hash:raise ValueError('Исходное задание изменилось. Сверьте и сохраните перевод заново.')

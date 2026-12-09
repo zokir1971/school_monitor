@@ -10,7 +10,7 @@ class TeacherAIQuestionRunRepo:
 
     @staticmethod
     async def get(db, *, token, user_id, lock=False):
-        sql = 'SELECT r.*, q.status AS item_status, q.language AS item_language FROM teacher_ai_question_runs r LEFT JOIN question_bank_items q ON ' \
+        sql = 'SELECT r.*, q.status AS item_status, q.language AS item_language, q.requires_bilingual AS item_requires_bilingual FROM teacher_ai_question_runs r LEFT JOIN question_bank_items q ON ' \
               'q.id=r.item_id WHERE r.token=:token AND r.user_id=:user_id'
         if lock:
             sql += ' FOR UPDATE OF r'

@@ -8,8 +8,14 @@ from app.modules.assessment.repositories import work_plan_assignment_repo as ros
 from app.modules.assessment.helpers.work_plan_rules import WorkPlanError,integer,participant_language,completeness
 from app.modules.assessment.services.work_plan_service import validate_shared_copies
 
-def digest(code):return hashlib.sha256(code.replace('-','').replace(' ','').upper().encode()).hexdigest()
-def access_code():return ''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(16))
+def digest(code):
+    value=''.join(code.split()).replace('-','').upper()
+    if len(value)==8 and value.isascii() and value.isdigit():
+        import hmac
+        from app.core.config import get_settings
+        return hmac.new(get_settings().SECRET_KEY.encode(),('numeric-code:v2:'+value).encode(),hashlib.sha256).hexdigest()
+    return hashlib.sha256(value.encode()).hexdigest()
+def access_code():return str(secrets.randbelow(90000000)+10000000)
 async def own(db,user,session_id,lock=False):
     session=await repo.owned(db,user.id,session_id,lock)
     options=await plans.scope_options(db,user)
@@ -87,6 +93,8 @@ async def create(db,user,values,plan_ids,class_ids,*,prepare_only=False):
                   plans=[dict(id=r.id,variant_count=r.variant_count,language_policy=r.language_policy,
                       languages=sorted(set.intersection(*(set(i.payloads) for i in saved if i.work_plan_id==r.id)))) for r in selected],expected_pupils=total)
         return session,spec
+    from .numeric_pupil_codes import allocate
+    allocated=await allocate(db,[p.student_id for p in pupils])
     counts=Counter();credentials=[]
     for pupil in pupils:
         assignments={}
@@ -95,9 +103,9 @@ async def create(db,user,values,plan_ids,class_ids,*,prepare_only=False):
             variant=secrets.choice([v for v in range(1,plan.variant_count+1) if counts[(pupil.class_id,plan.id,v)]==lowest])
             counts[(pupil.class_id,plan.id,variant)]+=1
             assignments[str(plan.id)]=dict(variant=variant,language=participant_language(plan.language_policy,pupil.instruction_language))
-        raw=access_code();name=' '.join(s for s in (pupil.last_name,pupil.first_name,pupil.middle_name) if s)
+        raw,_=allocated[pupil.student_id];name=' '.join(s for s in (pupil.last_name,pupil.first_name,pupil.middle_name) if s)
         objects.append(Person(session_id=session.id,student_id=pupil.student_id,school_class_id=pupil.class_id,full_name=name,class_label=f'{pupil.grade_level}{pupil.letter}',school_name=pupil.school_name,access_hash=digest(raw),assignments=assignments))
-        credentials.append((pupil.school_name,f'{pupil.grade_level}{pupil.letter}',name,'-'.join(raw[i:i+4] for i in range(0,16,4))))
+        credentials.append((pupil.school_name,f'{pupil.grade_level}{pupil.letter}',name,raw[:4]+' '+raw[4:]))
     await repo.persist(db,objects);return session,credentials
 
 

@@ -111,12 +111,14 @@ class AIGenerationRecoveryService:
                 except (ValueError, TypeError, KeyError, IndexError) as exc:
                     error = str(exc)
                 if save and error is None:
+                    from . import ai_monthly_quota as quota
+                    await quota.consume(db,user_id,'teacher:'+token)
                     result = await Generator.save_generated_questions_in_transaction(
                         db, request=one, response=response, created_by_user_id=user_id)
                     await LearningObjectiveTableImportRepo.assign_item_quarter(
                         db, item_ids=list(result.item_ids), quarter=data.quarter)
                     await save_generated_variants(db, item_ids=list(result.item_ids), response=response,
-                        user_id=user_id, language=data.language)
+                        user_id=user_id, language=data.language, requires_bilingual=one.requires_bilingual)
                     item_id = result.item_ids[0]
                     updated['saved'][str(index)] = item_id
                 await Repo.save_proposal(db, token=token, user_id=user_id, proposal=updated)

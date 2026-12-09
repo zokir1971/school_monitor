@@ -1,3 +1,4 @@
+{% from 'teacher/assessment/question_bank/components/listening_audio.html' import listening_player with context %}
 {#
   Общий Question Builder.
 
@@ -40,6 +41,8 @@
 {% endif %}
 
 
+{% if item is defined and item %}{{ listening_player(item) }}
+{% endif %}
 <!-- =============================================
      QUESTION TYPE
      ============================================= -->
@@ -175,7 +178,10 @@
      LANGUAGE
      ============================================= -->
 
-{% if qb_language_locked|default(false) and not is_edit %}
+{% if single_language|default(false) and is_edit %}
+{% from 'teacher/assessment/question_bank/components/task_language.html' import fixed_language_select with context %}
+{{ fixed_language_select(current_language, 'language') }}
+{% elif qb_language_locked|default(false) and not is_edit %}
 <input type="hidden" name="language" data-qb-objective-language-value value="{{ current_language }}">
 
 {% else %}

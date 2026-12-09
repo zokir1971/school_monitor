@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 from typing import Any
+import logging
+
+logger = logging.getLogger(__name__)
 
 from openai import (
     APIConnectionError,
@@ -108,9 +111,30 @@ class OpenAIQuestionProvider:
             ) from exc
 
         except APIStatusError as exc:
+            body = getattr(exc, 'body', None)
+            detail = body.get('error', body) if isinstance(body, dict) else {}
+            api_code = detail.get('code') if isinstance(detail, dict) else None
+            api_code = api_code or getattr(exc, 'code', None)
+            status = getattr(exc, 'status_code', None)
+            rejected = status == 400 and api_code == 'invalid_prompt'
+            code = 'invalid_prompt' if rejected else 'api_error'
+
+            def safe_identifier(value, limit):
+                if not isinstance(value, str):
+                    return None
+                return ''.join(c for c in value if c.isascii() and
+                               (c.isalnum() or c in '-_'))[:limit] or None
+
+            request_id = safe_identifier(getattr(exc, 'request_id', None), 128)
+            provider_code = safe_identifier(api_code, 64)
+            # Support metadata only: never log prompts, uploaded content or API keys.
+            logger.warning(
+                'AI API request failed: status=%s code=%s provider_code=%s request_id=%s',
+                status, code, provider_code or 'unavailable', request_id or 'unavailable',
+            )
             raise AIProviderError(
-                "AI provider returned an API error.",
-                code="api_error",
+                "AI provider declined the supplied prompt." if rejected else "AI provider returned an API error.",
+                code=code, request_id=request_id, provider_code=provider_code,
             ) from exc
 
         from app.modules.assessment.helpers.generation_response_diagnostics import response_metadata

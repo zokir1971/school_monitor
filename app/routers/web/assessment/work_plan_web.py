@@ -25,7 +25,7 @@ router=APIRouter(prefix='/assessment/work-plans',tags=['assessment-work-plans'])
 COOKIE='assessment_work_plan_csrf'
 LABELS=dict(baseline='Нулевой контроль',sor='СОР',soch='СОЧ',manual='Бумажное',online='Онлайн',
     school='Школа',district='Район',region='Регион',auto='По языку обучения',both='Оба языка',
-    kk='Казахский',ru='Русский',draft='Черновик',prepared='Комплект подготовлен')
+    kk='Казахский',ru='Русский',en='Английский',draft='Черновик',prepared='Комплект подготовлен')
 
 def response(request,template,context,status_code=200):
     token=request.cookies.get(COOKIE) or secrets.token_urlsafe(32)
@@ -33,7 +33,7 @@ def response(request,template,context,status_code=200):
     language=resolve_language(request,context.get('user'))
     for plan in ([context['plan']] if context.get('plan') else context.get('plans',[])):
         plan.display_title=title_for(plan,language)
-    context.update(csrf_token=token,labels=LABELS)
+    context.update(csrf_token=token,labels=dict(LABELS,en='Английский' if language=='ru' else 'Ағылшын'))
     result=render(templates,request,template,context,status_code=status_code)
     result.set_cookie(COOKIE,token,httponly=True,samesite='strict',secure=request.url.scheme=='https')
     result.headers['Cache-Control']='no-store'
@@ -397,7 +397,7 @@ async def command(request:Request,plan_id:int,action:str,db=Depends(get_db),user
     target=request.url_for('assessment_work_plan_detail',plan_id=plan_id)
     if action=='assemble':target=target.include_query_params(builder_saved=secrets.token_urlsafe(12))
     language=str(form.get('language',''))
-    if language in ('kk','ru'): target=target.include_query_params(language=language)
+    if language in ('kk','ru','en'): target=target.include_query_params(language=language)
     return RedirectResponse(target,303)
 
 @router.get('/{plan_id}/{action}',name='assessment_work_plan_command_return')
@@ -438,7 +438,7 @@ async def remove_position(request:Request,plan_id:int,item_id:int,db=Depends(get
         await db.rollback();raise
     language=str(form.get('language',''))
     target=request.url_for('assessment_work_plan_detail',plan_id=plan_id).include_query_params(tab='composition',position_removed='1')
-    if language in ('kk','ru'):target=target.include_query_params(language=language)
+    if language in ('kk','ru','en'):target=target.include_query_params(language=language)
     return RedirectResponse(target,303)
 
 @router.get('/{plan_id}/redistribute/shared',name='assessment_work_plan_redistribute_preview')
@@ -475,5 +475,5 @@ async def redistribute_apply(request:Request,plan_id:int,db=Depends(get_db),user
     except Exception:await db.rollback();raise
     language=str(form.get('language',''))
     target=request.url_for('assessment_work_plan_detail',plan_id=plan_id).include_query_params(tab='composition',redistributed='1')
-    if language in ('kk','ru'):target=target.include_query_params(language=language)
+    if language in ('kk','ru','en'):target=target.include_query_params(language=language)
     return RedirectResponse(target,303)

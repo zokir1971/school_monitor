@@ -45,16 +45,16 @@ def parse_parameters(values):
     mode = values.get('input_mode')
     if mode not in ('manual','online'): raise WorkPlanError('Выберите бумажное или онлайн-проведение.')
     language = values.get('language_policy')
-    if language not in ('auto','ru','kk','both'): raise WorkPlanError('Выберите язык работы.')
+    if language not in ('auto','ru','kk','en','both'): raise WorkPlanError('Выберите язык работы.')
     return WorkPlanParameters(title,subject,source,grade,curriculum,kind,mode,quarter,track,
         integer(values.get('variant_count'),2,10),language)
 
 def required_languages(policy):
-    if policy not in ('auto','ru','kk','both'): raise WorkPlanError('Выберите язык работы.')
+    if policy not in ('auto','ru','kk','en','both'): raise WorkPlanError('Выберите язык работы.')
     return ('kk','ru') if policy in ('auto','both') else (policy,)
 
 def participant_language(policy, instruction_language):
-    if policy in ('kk','ru'): return policy
+    if policy in ('kk','ru','en'): return policy
     if policy not in ('auto','both'): raise WorkPlanError('Выберите язык работы.')
     return 'ru' if instruction_language=='ru' else 'kk'
 
@@ -96,7 +96,7 @@ def task_signature(question_type,payloads):
     """
     import json
     from hashlib import sha256
-    payload=payloads.get('kk') or payloads.get('ru')
+    payload=payloads.get('kk') or payloads.get('ru') or payloads.get('en')
     def normalized(value,key=''):
         if isinstance(value,dict):
             return {k:normalized(v,k) for k,v in value.items() if k not in ('id','value')}

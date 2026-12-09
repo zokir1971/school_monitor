@@ -1027,6 +1027,16 @@ class QuestionBankService:
             )
         )
 
+        audio=item.content.get('_listening')
+        if audio:
+            from dataclasses import replace
+            from app.modules.assessment.models_listening import ListeningSource
+            from app.modules.assessment.helpers.listening_contract import public_source
+            source=await db.get(ListeningSource,audio['id'])
+            if source is None or source.state!='confirmed' or public_source(source)!=audio:
+                raise ValueError('Подтверждённый источник аудио недоступен. / Расталған аудио дереккөзі қолжетімсіз.')
+            request=replace(request,listening_text=source.text)
+
         review_service = AIQuestionQualityReviewService(
             provider=provider,
         )

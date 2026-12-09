@@ -4,11 +4,13 @@
  window.QBAuthoringScore=api;
  function init(){
   const box=document.querySelector('[data-element-scoring]');if(!box)return;
-  const form=box.closest('form'),type=form.querySelector('[name="question_type"]'),count=box.querySelector('[name="element_count"]'),points=box.querySelector('[name="points_per_element"]'),correct=box.querySelector('[name="correct_option_count"]'),criteria=box.querySelector('[name="criterion_points"]'),maximum=form.querySelector('[name="max_score"]'),rules=JSON.parse(box.dataset.rules);
+  const form=box.closest('form'),type=form.querySelector('[name="question_type"]'),count=box.querySelector('[name="element_count"]'),points=box.querySelector('[name="points_per_element"]'),correct=box.querySelector('[name="correct_option_count"]'),criteria=box.querySelector('[name="criterion_points"]'),maximum=form.querySelector('[name="max_score"]'),rules=JSON.parse(box.dataset.rules),labels=JSON.parse(box.dataset.variantLabels);
+  const countLabel=box.querySelector('[data-element-count-label]');
   if(box.dataset.locked==='1')box.querySelectorAll('input').forEach(input=>input.readOnly=true);
   let lastType=type.value;
   function update(){
    const rule=rules[type.value];if(!rule)return;
+   countLabel.textContent=labels.element_types?.[type.value]||labels.elements;
    const changedType=type.value!==lastType;
    if(changedType){count.value=rule.min_elements;lastType=type.value;}
    count.min=rule.min_elements;count.max=rule.max_elements;points.min=1;points.max=rule.max_points;

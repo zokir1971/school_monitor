@@ -1,5 +1,5 @@
 """Prepare reusable school/district/region work sets without starting execution."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from collections import Counter
 from decimal import Decimal
 from copy import deepcopy
@@ -41,6 +41,10 @@ async def create(db,user,values):
     year=integer(values.get('academic_year_start'),2000,2100)
     number=integer(values.get('section_number'),1,99) if params.work_type=='sor' and values.get('section_number') else None
     subject=subjects[params.subject_id]
+    from .question_language_policy import task_language
+    language=await task_language(db, params.curriculum_subject_id)
+    if language:
+        params=replace(params,language_policy=language)
     names=standard_names(kind=params.work_type,subject_kk=subject.name_kz,subject_ru=subject.name_ru,
         grades=[params.participant_grade],year=year,quarter=params.quarter,track=params.education_track,number=number)
     params_dict=asdict(params);params_dict['title']=names['ru']
@@ -81,8 +85,10 @@ async def candidates(db,plan,offset=0,objective_id=None,source_quarter=None):
     if offset%20: raise WorkPlanError('Некорректная страница каталога.')
     goal_rows,allowed=await goal_context(db,plan)
     if objective_id is not None and objective_id not in allowed: raise WorkPlanError('Учебная цель не относится к проверяемой программе.')
+    from app.modules.assessment.helpers.objective_equivalence import equivalent_selection_ids
+    selected_ids=equivalent_selection_ids(goal_rows,objective_id)
     rows=await Bank.list_catalog_items(db,subject_id=plan.curriculum_subject_id,grade_level=plan.curriculum_grade,
-        objective_id=objective_id,objective_ids=sorted(allowed),quarter=source_quarter,
+        objective_id=None,objective_ids=selected_ids,quarter=source_quarter,
         quarters=[source_quarter] if source_quarter is not None else available_quarters(plan),limit=21,offset=offset)
     has_next=len(rows)>20;ids=[r.item_id for r in rows[:20]]
     items=await bank.load_items(db,plan.curriculum_subject_id,plan.curriculum_grade,ids=ids,objective_quarters=available_quarters(plan)) if ids else []

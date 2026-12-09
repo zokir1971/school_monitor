@@ -1,0 +1,7 @@
+{% macro listening_player(item) -%}
+{% if item.content and item.content.get('_listening') %}{% set audio=item.content['_listening'] %}
+<div class="qb-listening-player"><strong>{{ 'Аудио для задания' if ui_language()=='ru' else 'Тапсырма аудиосы' }}</strong><br>
+<audio controls preload="none" src="{{ url_for('teacher_question_bank_listening_audio',source_id=audio.id) }}" style="max-width:100%"></audio>
+<small style="display:block">{{ 'Голос создан AI. Исходный текст проверен автором.' if ui_language()=='ru' else 'Дауыс AI арқылы жасалған. Бастапқы мәтінді автор тексерген.' }}</small></div>
+{% endif %}
+{%- endmacro %}

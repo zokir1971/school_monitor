@@ -1,0 +1,7 @@
+{% macro language_name(language) -%}{{ {'kk':'Қазақша','ru':'Русский','en':'English'}.get(language, language) }}{%- endmacro %}
+{% macro fixed_language_select(language, id) -%}
+<label>{{ 'Язык задания' if ui_language()=='ru' else 'Тапсырма тілі' }}<select id="{{ id }}" name="language" data-qb-objective-language required><option value="{{ language }}" selected>{{ language_name(language) }}</option></select></label>
+{%- endmacro %}
+{% macro mono_notice(language) -%}
+{{ ({'kk':'Задания создаются только на казахском языке, без перевода.','ru':'Задания создаются только на русском языке, без перевода.','en':'Задания создаются только на английском языке, без перевода.'} if ui_language()=='ru' else {'kk':'Тапсырмалар тек қазақ тілінде, аудармасыз құрылады.','ru':'Тапсырмалар тек орыс тілінде, аудармасыз құрылады.','en':'Тапсырмалар тек ағылшын тілінде, аудармасыз құрылады.'})[language] }}
+{%- endmacro %}

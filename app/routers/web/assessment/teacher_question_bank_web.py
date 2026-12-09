@@ -411,6 +411,11 @@ async def teacher_question_bank_item_create_page(
         if manual_set['item_ids'][slot_index] is None:
             creation_slot = manual_set['slots'][slot_index]
 
+    from app.modules.assessment.services.question_language_policy import task_language
+    single_language=await task_language(db,subject_id) if subject_id else None
+    if single_language:
+        language=AssessmentLanguage(single_language)
+
     staff_member_id = cast(
         int | None,
         user.staff_member_id,
@@ -573,6 +578,7 @@ async def teacher_question_bank_item_create_page(
             "selected_objective_id": objective_id,
             "selected_objective": selected_objective,
             "selected_language": language.value,
+            "single_language":single_language,
             "created_item_id": created_item_id,
             "manual_set": manual_set,
             "creation_slot": creation_slot,
@@ -1047,12 +1053,15 @@ async def teacher_question_bank_item_edit_page(
     # 4. RENDER
     # =====================================================
 
+    from app.modules.assessment.services.question_language_policy import monolingual_item
+    single_language=await monolingual_item(db,edit_context.item)
     return render(
         templates,
         request,
         "teacher/assessment/question_bank/edit.html",
         {
             "user": user,
+            "single_language":single_language,
 
             "edit_context": edit_context,
             "item": edit_context.item,
@@ -1374,6 +1383,8 @@ async def teacher_question_bank_item_detail_page(
             ),
         )
 
+    from app.modules.assessment.services.question_language_policy import monolingual_item
+    single_language=await monolingual_item(db,item)
     return render(
         templates,
         request,
@@ -1381,6 +1392,7 @@ async def teacher_question_bank_item_detail_page(
         {
             "user": user,
             "item": item,
+            "single_language":single_language,
         },
     )
 

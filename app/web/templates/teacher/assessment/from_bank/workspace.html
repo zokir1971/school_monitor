@@ -1,7 +1,7 @@
 {% extends 'teacher/assessment/from_bank/base.html' %}
 {% block bank_content %}
 <header class="bank-heading"><h1>{{ assessment.title }}</h1><a class="bank-button" href="{{ url_for('teacher_assessment_bank_page') }}" data-sm-action="nav">{{ _('Мои работы из банка') }}</a></header>
-<p>{{ _('Язык заданий') }}: <strong>{{ 'Қазақша' if language=='kk' else 'Русский' }}</strong> · {{ _('Класс') }}: {{ grade_level }} · {{ assessment_enum_label(assessment.status) }}</p>
+<p>{{ _('Язык заданий') }}: <strong>{{ {'kk':'Қазақша','ru':'Русский','en':'English'}[language] }}</strong> · {{ _('Класс') }}: {{ grade_level }} · {{ assessment_enum_label(assessment.status) }}</p>
 <p class="bank-note">{{ _('Добавляются только проверенные задания на выбранном языке. Сохранённая копия не меняется при последующем редактировании банка.') }}</p>
 <p class="bank-note">{{ _('Язык работы фиксируется при создании. Для другого языка создайте отдельный черновик.') }}</p>
 {% if error %}<p class="bank-error" role="alert">{{ bank_feedback(error) }}</p>{% endif %}

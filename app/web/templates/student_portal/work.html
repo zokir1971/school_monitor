@@ -10,6 +10,7 @@
 <p id="progress" role="status"></p></nav>
 <noscript><p>{{ tr('Для выполнения работы включите JavaScript.','Жұмысты орындау үшін JavaScript қосыңыз.') }}</p></noscript>
 {% for q in questions %}<section class="question" id="question-{{ loop.index0 }}" data-index="{{ loop.index0 }}" data-type="{{ q.question_type }}" tabindex="-1" {% if loop.index0 != navigation.get('current',0) %}hidden{% endif %}><h2>{{ tr('Задание','Тапсырма') }} {{ q.number }} <small>{{ q.max_score }} {{ tr('балл.','балл') }}</small></h2>
+{% if q.audio %}<div class="listening-audio"><audio controls preload="none" src="/attempt/{{ attempt_id }}/audio?source_id={{ q.audio.id }}" style="max-width:100%"></audio><small>{{ tr('Голос создан AI','Дауыс AI арқылы жасалған') }}</small></div>{% endif %}
 <div class="condition">{{ segs(q.segments) }}</div>{% if q.instruction %}<p>{{ q.instruction }}</p>{% endif %}
 {% if q.bank %}<div class="bank">{% for o in q.bank %}<div><b>{{ o.label }})</b> {{ segs(o.segments) }}</div>{% endfor %}</div>{% endif %}
 {% for b in q.blocks %}<div class="block">{% if b.number %}<b>{{ b.number }}) </b>{% endif %}{{ segs(b.segments) }}

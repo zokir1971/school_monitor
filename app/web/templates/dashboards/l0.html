@@ -136,6 +136,7 @@
 {% endif %}
 
 {{ assessment_section(unified=true) }}
+<p><a class="btn btn-outline" href="{{ url_for('super_ai_limits') }}">{{ 'Лимиты AI' if ui_language()=='ru' else 'AI шектері' }}</a></p>
 
 <section class="dashboard-section">
   <h3 class="section-title">{{ _('Школьный контроль') }}</h3>
@@ -231,4 +232,3 @@
 
 </div>
 {% endblock %}
-

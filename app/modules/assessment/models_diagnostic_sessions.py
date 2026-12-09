@@ -36,7 +36,7 @@ class DiagnosticSubject(Base):
     snapshots:Mapped[list]=mapped_column(JSONB,nullable=False)
 class DiagnosticParticipant(Base):
     __tablename__='diagnostic_participants'
-    __table_args__=(UniqueConstraint('session_id','student_id',name='uq_diagnostic_student'),)
+    __table_args__=(UniqueConstraint('session_id','student_id',name='uq_diagnostic_student'),CheckConstraint('access_code_counter IS NULL OR access_code_counter>=0',name='ck_diagnostic_code_counter'))
     id:Mapped[int]=mapped_column(Integer,primary_key=True)
     session_id:Mapped[int]=mapped_column(ForeignKey('diagnostic_sessions.id',ondelete='RESTRICT'),nullable=False,index=True)
     student_id:Mapped[int]=mapped_column(ForeignKey('school_students.id',ondelete='RESTRICT'),nullable=False)
@@ -44,5 +44,6 @@ class DiagnosticParticipant(Base):
     full_name:Mapped[str]=mapped_column(String(455),nullable=False)
     class_label:Mapped[str]=mapped_column(String(32),nullable=False)
     school_name:Mapped[str]=mapped_column(String(255),nullable=False)
+    access_code_counter:Mapped[int | None]=mapped_column(Integer,nullable=True)
     access_hash:Mapped[str]=mapped_column(String(64),nullable=False,unique=True)
     assignments:Mapped[dict]=mapped_column(JSONB,nullable=False)

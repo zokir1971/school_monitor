@@ -1,0 +1,2 @@
+# Audio authoring extension; install alongside the base project requirements.
+openai[realtime]==3.16.2

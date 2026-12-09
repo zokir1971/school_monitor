@@ -46,4 +46,8 @@ from app.modules.education.models_home_education import HomeTeacherAssignment
 
 from app.modules.users.models_school_admin_access import SchoolAdminAccessEvent
 
+from app.modules.assessment.models_ai_usage import UserAIMonthlyLimit, AIGenerationUsage
+
 from app.modules.planning.models_data_maintenance import PlanningDataOperation, PlanningDataOperationItem
+
+from app.modules.assessment.models_listening import ListeningSource

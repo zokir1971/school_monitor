@@ -27,7 +27,7 @@
     </div>
   </div>
   {% if multipart %}
-    <p class="qb-text qb-muted">{{ 'Каждая задача оценивается отдельно. Общий балл равен числу правильных ответов.' if ui_language()=='ru' else 'Әр есеп жеке бағаланады. Жалпы балл дұрыс жауаптар санына тең.' }}</p>
+    <p class="qb-text qb-muted">{{ {'ru':'Каждая задача оценивается отдельно. Общий балл равен числу правильных ответов.', 'kk':'Әр есеп жеке бағаланады. Жалпы балл дұрыс жауаптар санына тең.', 'en':'Each task is scored separately. The total score equals the number of correct answers.'}.get(qb_label_language|default(ui_language()), 'Әр есеп жеке бағаланады. Жалпы балл дұрыс жауаптар санына тең.') }}</p>
   {% endif %}
   {% if kind == 'number' %}
     <p class="qb-text" style="margin:12px 0 6px;font-weight:600;">{{ _('Рұқсат етілген ауытқу') }}</p>
@@ -36,7 +36,7 @@
         {% for part in content.get('parts', []) %}
           {% set tolerance = grading.get('tolerances', {}).get(part.get('id'), 0) %}
           <div class="qb-grading-row">
-            <span class="qb-grading-row__key">{{ 'Задача' if ui_language()=='ru' else 'Есеп' }} {{ loop.index }}</span>
+            <span class="qb-grading-row__key">{{ {'ru':'Задача','kk':'Есеп','en':'Task'}.get(qb_label_language|default(ui_language()), 'Есеп') }} {{ loop.index }}</span>
             <span class="qb-grading-row__value">±{{ number_label(tolerance) }}{% if part.get('unit') %} {{ part.get('unit') }}{% endif %}</span>
           </div>
         {% endfor %}

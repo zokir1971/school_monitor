@@ -6,7 +6,7 @@
   <ol class="qb-formula-parts" style="list-style:none;padding-left:0;">
     {% for part in content.get('parts', []) %}
       <li style="margin:16px 0;padding-left:6px;">
-        <h4>{{ 'Задача' if ui_language()=='ru' else 'Есеп' }} {{ loop.index }}.</h4>
+        <h4>{{ {'ru':'Задача','kk':'Есеп','en':'Task'}.get(qb_label_language|default(ui_language()), 'Есеп') }} {{ loop.index }}.</h4>
         <div>{{ render_segments(part.get('segments', []) | part_statement_layout(loop.index)) }}</div>
         {% if answers %}
           {% set key = keys.get(part.get('id'), {}) %}

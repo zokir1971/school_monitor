@@ -23,3 +23,6 @@ class TeacherAIQuestionInputDTO:
 
     source_image_key: str | None = None
     image_option_keys: tuple[str, ...] = ()
+
+    listening_source_id: str | None = None
+    listening_text: str | None = None

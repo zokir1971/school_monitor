@@ -88,6 +88,9 @@ class AIQuestionGenerationRequestDTO:
     creation_plan: tuple[dict, ...] = ()
     source_image_key: str | None = None
     image_option_keys: tuple[str, ...] = ()
+    requires_bilingual: bool = True
+    listening_source: dict | None = None
+    listening_text: str | None = None
 
 
 @dataclass(slots=True, frozen=True)
@@ -133,4 +136,3 @@ class AIQuestionGenerationResponseDTO:
     metadata: dict[str, Any] = field(
         default_factory=dict,
     )
-    

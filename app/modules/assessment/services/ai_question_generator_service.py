@@ -80,16 +80,31 @@ class AIQuestionGeneratorService:
         Provider не имеет доступа к DB/session.
         """
 
-        response = await provider.generate_questions(
-            request
-        )
-
-        return await cls.save_generated_questions(
-            db,
-            request=request,
-            response=response,
-            created_by_user_id=created_by_user_id,
-        )
+        if created_by_user_id is None:
+            raise ValueError('An authenticated user is required for AI generation.')
+        from uuid import uuid4
+        from dataclasses import replace
+        from .question_language_policy import task_language, require_subject_language
+        from . import ai_monthly_quota as quota
+        language = await task_language(db, request.subject_id)
+        if language:
+            require_subject_language(request.language, language)
+            request=replace(request,requires_bilingual=False)
+        operation='internal:'+uuid4().hex
+        await quota.reserve(db,created_by_user_id,operation)
+        await db.commit()
+        try:
+            response=await provider.generate_questions(request)
+            result=await cls.save_generated_questions_in_transaction(db,request=request,
+                response=response,created_by_user_id=created_by_user_id)
+            await quota.consume(db,created_by_user_id,operation)
+            await db.commit()
+            return result
+        except BaseException:
+            await db.rollback()
+            await quota.release(db,created_by_user_id,operation)
+            await db.commit()
+            raise
 
     @classmethod
     async def save_generated_questions(
@@ -156,6 +171,25 @@ class AIQuestionGeneratorService:
         # 1. Повторная техническая защита перед persistence.
         # ----------------------------------------------------
 
+        from dataclasses import replace
+        from .question_language_policy import task_language, require_subject_language
+        language = await task_language(db, request.subject_id)
+        require_subject_language(request.language, language)
+        if language:
+            request = replace(request, requires_bilingual=False)
+
+        from app.modules.assessment.helpers.listening_contract import public_source, reject_transcript_leak
+        if request.listening_source:
+            from app.modules.assessment.models_listening import ListeningSource
+            source=await db.get(ListeningSource,request.listening_source['id'])
+            if (source is None or source.state!='confirmed' or source.user_id!=created_by_user_id
+                or source.subject_id!=request.subject_id or source.language!=request.language.value
+                or public_source(source)!=request.listening_source or source.text!=request.listening_text):
+                raise ValueError('Listening source binding changed.')
+        for question in response.questions:
+            if '_listening' in question.content:raise ValueError('AI must not supply audio metadata.')
+            if request.listening_source:reject_transcript_leak(question,request.listening_text)
+
         image_refs = {segment['object_key']: segment for question in response.questions
                       for segment in question.text_segments if segment.get('type') == 'image'}
         for question in response.questions:
@@ -167,6 +201,9 @@ class AIQuestionGeneratorService:
             from app.modules.assessment.services.question_bank_media_service import QuestionBankMediaService
             await QuestionBankMediaService(get_storage()).validate_references(
                 list(image_refs.values()), user_id=created_by_user_id)
+
+        from app.modules.assessment.helpers.question_creation_plan import validate_plan_response
+        validate_plan_response(request, response)
 
         validation_result = (
             AIQuestionValidationPipeline.validate(
@@ -474,6 +511,7 @@ class AIQuestionGeneratorService:
             question_type=question.question_type,
             difficulty=question.difficulty,
             language=request.language,
+            requires_bilingual=request.requires_bilingual,
 
             status=QuestionBankItemStatus.DRAFT,
             origin=QuestionBankItemOrigin.AI_GENERATED,
@@ -495,7 +533,7 @@ class AIQuestionGeneratorService:
                 else None
             ),
 
-            content=dict(question.content),
+            content=dict(question.content, **({'_listening': dict(request.listening_source)} if request.listening_source else {})),
             answer_key=dict(question.answer_key),
 
             grading_settings=dict(

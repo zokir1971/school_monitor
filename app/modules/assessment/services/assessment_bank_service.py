@@ -25,8 +25,8 @@ class BankSelectionError(ValueError):
 
 
 def normalize_language(value):
-    if value not in ('ru', 'kk'):
-        raise BankSelectionError('Выберите русский или казахский язык заданий.')
+    if value not in ('ru', 'kk', 'en'):
+        raise BankSelectionError('Выберите русский, казахский или английский язык заданий.')
     return value
 
 
@@ -121,6 +121,8 @@ def require_editable(assessment):
 
 
 async def create_draft(db, *, school_id, user_id, staff_member_id, subject_id, grade_level, language, title):
+    from .question_language_policy import task_language
+    language = await task_language(db,subject_id) or language
     normalize_language(language)
     title = title.strip()
     if not title or len(title) > 255:

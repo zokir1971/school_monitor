@@ -64,6 +64,9 @@ class TeacherAIQuestionGenerationService:
         if (not objective.is_active or objective.subject_id != data.subject_id or
                 objective.grade_level != data.grade_level or objective.id not in eligible_ids):
             raise ValueError('Learning objective must be active and match subject, grade and quarter.')
+        from .question_language_policy import task_language, require_subject_language
+        single_language = await task_language(db, data.subject_id)
+        require_subject_language(data.language, single_language)
         russian = data.language == AssessmentLanguage.RUSSIAN
         objective_text = (objective.title_ru or objective.title_kz) if russian else (objective.title_kz or objective.title_ru)
         language = 'ru' if russian else 'kz'
@@ -79,6 +82,7 @@ class TeacherAIQuestionGenerationService:
         difficulty = {level.value: 100 if level == data.difficulty else 0 for level in AssessmentQuestionDifficulty}
         request = AIQuestionGenerationRequestDTO(
             blueprint_id=None, subject_id=data.subject_id, subject_name=subject_name,
+            requires_bilingual=not single_language,
             grade_level=data.grade_level, language=data.language,
             assessment_title=(data.title or '').strip() or f'{objective.code} — {subject_name}'[:255],
             question_count=1, max_score=score,
@@ -90,6 +94,13 @@ class TeacherAIQuestionGenerationService:
         if data.creation_plan:
             request = apply_plan(request, parse_plan(data.creation_plan, ai=True))
         request = replace(request, image_option_keys=data.image_option_keys)
+        if data.listening_source_id or data.listening_text:
+            if not single_language or not data.listening_source_id:
+                raise ValueError('Сначала озвучьте и подтвердите текст. / Алдымен мәтінді дыбыстап, растаңыз.')
+            from .listening_source_service import for_request
+            public,text = await for_request(db,identifier=data.listening_source_id,text=data.listening_text,
+                subject_id=data.subject_id,language=data.language,staff_member_id=staff_member_id)
+            request=replace(request,listening_source=public,listening_text=text)
         AIQuestionPromptBuilder.build(request)  # Reject invalid input before a paid provider call.
         return replace(request, source_image_key=data.source_image_key)
 
@@ -101,26 +112,10 @@ class TeacherAIQuestionGenerationService:
         Returns AIGeneratedQuestionBankResult with exactly one draft ID.
         UI routes and a durable duplicate-request/run guard are added in the next stage.
         """
-        positive_integer(user_id, 'user_id')
-        async with session_factory() as db:
-            request = await cls.build_request(db, staff_member_id=staff_member_id, data=data)
-        response = await provider.generate_questions(request)
-        validate_plan_response(request, response)
-        if not data.creation_plan and (len(response.questions) != 1 or response.questions[0].difficulty != data.difficulty):
-            raise ValueError('Single generation must return one question of the requested difficulty.')
-        async with session_factory() as db:
-            try:
-                # Recheck teaching scope and objective after the potentially long provider call.
-                await cls.build_request(db, staff_member_id=staff_member_id, data=data)
-                result = await AIQuestionGeneratorService.save_generated_questions_in_transaction(
-                    db, request=request, response=response, created_by_user_id=user_id,
-                )
-                await LearningObjectiveTableImportRepo.assign_item_quarter(db, item_ids=list(result.item_ids), quarter=data.quarter)
-                await save_generated_variants(db, item_ids=list(result.item_ids), response=response,
-                    user_id=user_id, language=data.language)
-                await db.commit()
-                return result
-            except Exception:
-                await db.rollback()
-                raise
-
+        from .teacher_ai_question_web_service import TeacherAIQuestionWebService as Web
+        token=await Web.issue(session_factory=session_factory,user_id=user_id)
+        row=await Web.generate(session_factory=session_factory,provider=provider,token=token,
+            user_id=user_id,staff_member_id=staff_member_id,data=data)
+        if row['status']!='completed':
+            raise ValueError('AI generation failed: '+str(row.get('error_code') or row['status']))
+        return AIGeneratedQuestionBankResult(item_ids=tuple(row['item_ids']), warnings=tuple(row.get('warnings') or ()))

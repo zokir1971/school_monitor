@@ -65,5 +65,5 @@ async def job(db,session_id,lock=False):
 async def refresh(db,job):await db.refresh(job)
 
 async def code_rows(db,session_id,after):
-    return (await db.execute(select(Person.id,Person.student_id,Person.school_name,Person.class_label,Person.full_name).where(
+    return (await db.execute(select(Person.id,Person.student_id,Person.school_name,Person.class_label,Person.full_name,Person.access_hash,Person.access_code_counter).where(
         Person.session_id==session_id,Person.id>after).order_by(Person.id).limit(500))).all()

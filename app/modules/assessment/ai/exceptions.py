@@ -15,6 +15,11 @@ class AIProviderError(RuntimeError):
         message: str,
         *,
         code: str = "provider_error",
+        request_id: str | None = None,
+        provider_code: str | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
+
+        self.request_id = request_id
+        self.provider_code = provider_code if isinstance(provider_code, str) else None

@@ -1,3 +1,4 @@
+{% from 'teacher/assessment/question_bank/components/listening_audio.html' import listening_player with context %}
 {% from 'teacher/assessment/question_bank/components/objective_preview.html' import objective_preview, objective_language_select, objective_options, objective_choice_previews with context %}
 {% extends "base.html" %}
 
@@ -681,6 +682,7 @@
               {{ _('Тапсырма мәтіні:') }}
             </div>
 
+{{ listening_player(item) }}
             {% if item.text_segments %}
 
               {{ render_segments(

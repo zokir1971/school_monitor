@@ -545,6 +545,7 @@ class TeacherQuestionBankService:
             title_ru=row.title_ru,
             title_segments_kz=tuple(getattr(row, "title_segments_kz", ()) or ()),
             title_segments_ru=tuple(getattr(row, "title_segments_ru", ()) or ()),
+            equivalence_key=getattr(row, "equivalence_key", ""),
         )
 
     @staticmethod
@@ -901,6 +902,8 @@ class TeacherQuestionBankService:
             # 5. CREATE AGGREGATE
             # =================================================
 
+            from app.modules.assessment.helpers.listening_contract import preserve_content
+            checked_content=preserve_content(data.content)
             item = (
                 await TeacherQuestionBankRepo.create_draft(
                     db,
@@ -928,7 +931,7 @@ class TeacherQuestionBankService:
                         data.instruction
                     ),
                     content=dict(
-                        data.content
+                        checked_content
                     ),
 
                     answer_key=dict(
@@ -958,6 +961,11 @@ class TeacherQuestionBankService:
             # =================================================
             # 6. COMMIT
             # =================================================
+            from .question_language_policy import task_language, require_subject_language
+            language = await task_language(db, data.subject_id)
+            if language:
+                require_subject_language(data.language, language)
+                item.requires_bilingual = False
 
             if commit:
                 await db.commit()
@@ -1153,6 +1161,15 @@ class TeacherQuestionBankService:
             # 8. UPDATE AGGREGATE
             # =================================================
 
+            from .question_language_policy import monolingual_item, task_language, require_subject_language
+            if await monolingual_item(db, item):
+                require_subject_language(data.language, await task_language(db, data.subject_id))
+
+            from app.modules.assessment.helpers.listening_contract import preserve_content
+            if item.content.get('_listening') and (data.subject_id!=item.subject_id or data.language!=item.language):
+                raise ValueError('Аудиозадание привязано к предмету и языку. Создайте новое задание. / Аудиотапсырма пән мен тілге байланыстырылған. Жаңа тапсырма құрыңыз.')
+            checked_content=preserve_content(data.content,item.content)
+
             item = await TeacherQuestionBankRepo.update_draft(
                 db,
                 item=item,
@@ -1172,7 +1189,7 @@ class TeacherQuestionBankService:
                 instruction=instruction,
 
                 content=dict(
-                    data.content
+                    checked_content
                 ),
 
                 answer_key=dict(
@@ -1665,13 +1682,16 @@ class TeacherQuestionBankService:
         # 9. GENERAL QUESTION BANK
         # =================================================
 
+        from app.modules.assessment.helpers.objective_equivalence import equivalent_selection_ids
+        selected_ids = equivalent_selection_ids(objective_rows, objective_id)
+
         item_rows = (
             await TeacherQuestionBankRepo.list_catalog_items(
                 db,
                 subject_id=subject_id,
                 grade_level=grade_level,
-                objective_id=objective_id,
-                objective_ids=sorted(allowed_objective_ids),
+                objective_id=None,
+                objective_ids=selected_ids,
                 quarter=quarter,
                 limit=21, offset=offset,
             )

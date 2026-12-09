@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% set ru=ui_language()=='ru' %}
+{% block title %}{{ 'Лимиты AI' if ru else 'AI шектері' }}{% endblock %}
+{% block content %}
+<div style="max-width:1200px;margin:24px auto;padding:20px;background:white;border:1px solid #dbe3ef;border-radius:12px">
+<h1>{{ 'Лимиты AI' if ru else 'AI шектері' }}</h1>
+<p>{{ 'По умолчанию: 20 успешных генераций в календарный месяц на пользователя по всем предметам. Неудачные запросы не списываются. Создание вручную и банк заданий доступны без этого лимита.' if ru else 'Әдепкі шек: барлық пәндер бойынша айына бір пайдаланушыға 20 сәтті генерация. Сәтсіз сұраулар есептелмейді. Қолмен құру және тапсырмалар банкі бұл шекке кірмейді.' }}</p>
+<p>{{ period }} · {{ '0 — отключить новые генерации; изменение лимита не обнуляет использованные запросы.' if ru else '0 — жаңа генерацияны өшіру; шекті өзгерту пайдаланылған сұрауларды жоймайды.' }}</p>
+<form method="get"><label>{{ 'ФИО, логин или номер школы' if ru else 'Аты-жөні, логин немесе мектеп нөмірі' }} <input name="q" value="{{ q }}" maxlength="120"></label> <button class="btn btn-primary">{{ 'Найти' if ru else 'Іздеу' }}</button></form>
+<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th>ID</th><th>{{ 'Пользователь' if ru else 'Пайдаланушы' }}</th><th>{{ 'Школа' if ru else 'Мектеп' }}</th><th>{{ 'Использовано / В работе' if ru else 'Пайдаланылған / Орындалуда' }}</th><th>{{ 'Лимит в месяц' if ru else 'Айлық шек' }}</th></tr></thead><tbody>
+{% for row in rows %}<tr style="border-top:1px solid #dbe3ef"><td>{{ row.id }}</td><td>{{ row.full_name }}<br><small>{{ row.username }}</small></td><td>{{ row.school_id or '—' }}</td><td>{{ row.used }} / {{ row.reserved }}</td><td><form method="post" style="display:flex;gap:8px;margin:8px 0"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="user_id" value="{{ row.id }}"><input type="number" name="monthly_limit" value="{{ row.monthly_limit }}" min="0" max="1000" required aria-label="{{ 'Лимит' if ru else 'Шек' }}" style="width:85px"><button class="btn btn-primary">{{ 'Сохранить' if ru else 'Сақтау' }}</button></form></td></tr>{% endfor %}
+</tbody></table></div>
+{% if page>1 %}<a href="{{ url_for('super_ai_limits').include_query_params(q=q,page=page-1) }}">← {{ 'Назад' if ru else 'Артқа' }}</a>{% endif %}
+{% if more %}<a href="{{ url_for('super_ai_limits').include_query_params(q=q,page=page+1) }}">{{ 'Далее' if ru else 'Келесі' }} →</a>{% endif %}
+</div>
+{% endblock %}

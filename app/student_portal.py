@@ -103,7 +103,7 @@ def shell(body):
 @app.get('/')
 async def entry(request:Request):
     token=signer.dumps(dict(csrf=secrets.token_urlsafe(24)))
-    r=shell('<h1>Диагностика</h1><p>Введите индивидуальный код / Жеке кодты енгізіңіз</p><form method="post" action="/enter"><input type="hidden" name="csrf" value="'+token+'"><input class="portal-code" id="access-code" name="code" required maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Код / Код" placeholder="XXXX-XXXX-XXXX-XXXX"><button>Войти / Кіру</button></form>')
+    r=shell('<h1>Диагностика</h1><p>Введите индивидуальный код / Жеке кодты енгізіңіз</p><p style="font-size:14px">Новый код — 8 цифр: 1234 5678. Старые коды с буквами также принимаются.<br>Жаңа код — 8 цифр: 1234 5678. Бұрынғы әріптік кодтар да қабылданады.</p><form method="post" action="/enter"><input type="hidden" name="csrf" value="'+token+'"><input class="portal-code" id="access-code" name="code" type="text" inputmode="numeric" required maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Код / Код" placeholder="1234 5678"><label style="display:block;font-size:15px"><input type="checkbox" onchange="document.getElementById(&#39;access-code&#39;).inputMode=this.checked?&#39;text&#39;:&#39;numeric&#39;"> Код содержит буквы / Кодта әріптер бар</label><button>Войти / Кіру</button></form>')
     r.set_cookie('diagnostic_csrf',token,httponly=True,samesite='strict',secure=request.url.scheme=='https',max_age=1800);return r
 @app.post('/enter')
 async def enter(request:Request):
@@ -202,6 +202,22 @@ async def attempt_image(request:Request,attempt_id:int,object_key:str):
     except (ValueError,OSError,FileNotFoundError):raise execution.AttemptError('subject',404) from None
     mime={'png':'image/png','jpg':'image/jpeg','webp':'image/webp'}[object_key.rsplit('.',1)[1]]
     return Response(content,media_type=mime,headers=HEADERS)
+
+
+@app.get('/attempt/{attempt_id}/audio')
+async def attempt_audio(request:Request,attempt_id:int,source_id:str):
+    from app.modules.assessment.helpers.listening_contract import listening_ids,MAX_AUDIO
+    from app.modules.assessment.helpers.audio_response import wav_response
+    async with async_session_maker() as db:
+        _,attempt=await execution.owned_attempt(db,identity(request),attempt_id,True)
+        references=listening_ids(attempt.presentation)
+        if attempt.status!='active' or source_id not in references:
+            await db.commit();raise execution.AttemptError('subject',404)
+        key=references[source_id]['object_key'];await db.commit()
+    from app.core.storage import get_storage
+    try:content=await get_storage().read(object_key=key,max_bytes=MAX_AUDIO)
+    except (ValueError,OSError,FileNotFoundError):raise execution.AttemptError('subject',404) from None
+    return wav_response(content,request.headers.get('range'))
 
 
 @app.get('/attempt/{attempt_id}/result')

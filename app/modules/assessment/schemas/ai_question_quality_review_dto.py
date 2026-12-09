@@ -85,6 +85,7 @@ class AIQuestionQualityReviewRequestDTO:
 
     explanation: str | None = None
     text_segments: tuple[dict[str, Any], ...] = ()
+    listening_text: str | None = None
 
 
 @dataclass(slots=True, frozen=True)

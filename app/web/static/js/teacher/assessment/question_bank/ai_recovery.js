@@ -132,14 +132,15 @@
     renderPreview();
     root.replaceChildren();
     root.append(renderValue(data.source, 'source', v => { data.source = v; sync(); }, ['source']));
-    root.append(renderValue(data.translation, 'translation', v => { data.translation = v; sync(); }, ['translation']));
+    if(!Object.hasOwn(data,'translation')) root.firstElementChild.style.gridColumn='1 / -1';
+    if(Object.hasOwn(data,'translation')) root.append(renderValue(data.translation, 'translation', v => { data.translation = v; sync(); }, ['translation']));
   }
   document.getElementById('qb-recovery-apply').addEventListener('click', () => {
     const error = document.getElementById('qb-recovery-json-error');
     try {
       if (raw.value.length > 2000000) throw new Error();
       const candidate = JSON.parse(raw.value);
-      if (!candidate || typeof candidate !== 'object' || !candidate.source || !candidate.translation) throw new Error();
+      if (!candidate || typeof candidate !== 'object' || !candidate.source || (Object.hasOwn(data,'translation') && !candidate.translation)) throw new Error();
       data = candidate; render(); error.textContent = ''; raw.setCustomValidity('');
     } catch (_) { error.textContent = labels.invalid; raw.setCustomValidity(labels.invalid); }
   });

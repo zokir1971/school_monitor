@@ -33,7 +33,7 @@ class AssessmentWorkPlan(Base):
             "(work_type = 'baseline' AND participant_grade > 1 AND curriculum_grade = participant_grade-1 AND quarter IS NULL) OR (work_type IN ('sor','soch') AND curriculum_grade = participant_grade AND quarter IS NOT NULL AND quarter BETWEEN 1 AND 4 AND subject_id = curriculum_subject_id)",
             name='ck_work_plan_curriculum'),
         CheckConstraint("variant_count BETWEEN 2 AND 10", name='ck_work_plan_variants'),
-        CheckConstraint("language_policy IN ('auto','kk','ru','both')", name='ck_work_plan_language'),
+        CheckConstraint("language_policy IN ('auto','kk','ru','en','both')", name='ck_work_plan_language'),
         CheckConstraint("education_track IN ('general','emn','ogn') OR education_track IS NULL",
                         name='ck_work_plan_track'),
         CheckConstraint(

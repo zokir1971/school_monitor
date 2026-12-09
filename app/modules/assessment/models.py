@@ -559,7 +559,7 @@ class Assessment(Base):
 
     __table_args__ = (
         UniqueConstraint("diagnostic_subject_id", "school_id", "diagnostic_variant", "diagnostic_language", name="uq_assessment_diagnostic_context"),
-        CheckConstraint("(diagnostic_subject_id IS NULL AND diagnostic_variant IS NULL AND diagnostic_language IS NULL) OR (diagnostic_subject_id IS NOT NULL AND diagnostic_variant IS NOT NULL AND diagnostic_language IS NOT NULL AND diagnostic_variant > 0 AND diagnostic_language IN ('ru','kk'))", name="ck_assessment_diagnostic_context"),
+        CheckConstraint("(diagnostic_subject_id IS NULL AND diagnostic_variant IS NULL AND diagnostic_language IS NULL) OR (diagnostic_subject_id IS NOT NULL AND diagnostic_variant IS NOT NULL AND diagnostic_language IS NOT NULL AND diagnostic_variant > 0 AND diagnostic_language IN ('ru','kk','en'))", name="ck_assessment_diagnostic_context"),
         # =================================================
         # UNIQUE / SCHOOL BOUNDARY
         # =================================================

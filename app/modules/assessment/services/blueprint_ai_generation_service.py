@@ -119,6 +119,12 @@ class BlueprintAIGenerationService:
             # PHASE C — EXTERNAL AI PROVIDER
             # =================================================
 
+            from . import ai_monthly_quota as quota
+            if created_by_user_id is None:
+                raise ValueError('An authenticated user is required for AI generation.')
+            async with session_factory() as db:
+                await quota.reserve(db,created_by_user_id,'blueprint:'+str(run_id))
+                await db.commit()
             response = await provider.generate_questions(
                 request
             )
@@ -162,13 +168,14 @@ class BlueprintAIGenerationService:
                         )
                     )
 
+                    await quota.consume(db,created_by_user_id,'blueprint:'+str(run_id))
                     await db.commit()
 
-                except Exception:
+                except BaseException:
                     await db.rollback()
                     raise
 
-        except Exception as exc:
+        except BaseException as exc:
             # =================================================
             # FAILURE
             # =================================================
@@ -187,6 +194,10 @@ class BlueprintAIGenerationService:
             #   RUNNING -> FAILED
             # =================================================
 
+            if created_by_user_id is not None:
+                async with session_factory() as db:
+                    await quota.release(db,created_by_user_id,'blueprint:'+str(run_id))
+                    await db.commit()
             await cls._mark_run_failed(
                 session_factory=session_factory,
                 run_id=run_id,

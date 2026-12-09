@@ -14,7 +14,7 @@
     {% set text = objective.title_kz or objective.title_ru %}
     {% set segments = objective.title_segments_kz if objective.title_kz else objective.title_segments_ru %}
     <small class="qb-objective-language-note">{{ _('Перевод выбранного языка отсутствует; показан доступный текст.') }}</small>
-  {% elif lang == 'en' %}<small class="qb-objective-language-note">{{ _('Английского перевода цели нет; показан текст KZ.') }}</small>{% endif %}
+  {% endif %}
   <span class="qb-objective-text">{{ render_objective_text(text, segments|default([], true)) }}</span>
 {%- endmacro %}
 {% macro objective_preview(objective, language='kk') -%}

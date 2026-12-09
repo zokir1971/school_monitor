@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str | None = None
 
     OPENAI_MODEL: str = "gpt-5.6"
+    OPENAI_SPEECH_MODEL: str = "gpt-realtime-2.1-mini"
+    OPENAI_SPEECH_VOICE: str = "marin"
+    OPENAI_SPEECH_TIMEOUT_SECONDS: float = Field(default=90, ge=10, le=180)
 
     OPENAI_TIMEOUT_SECONDS: float = Field(
         default=60.0,

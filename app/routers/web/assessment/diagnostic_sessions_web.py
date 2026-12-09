@@ -104,7 +104,7 @@ async def preparation_codes(request:Request,session_id:int,db=Depends(get_db),us
         secret=get_settings().SECRET_KEY;check_key(job,secret)
         # Detached plain descriptor, no live ORM transaction in the streaming iterator.
         from types import SimpleNamespace
-        descriptor=SimpleNamespace(session_id=session.id,nonce=job.nonce,key_tag=job.key_tag)
+        descriptor=SimpleNamespace(session_id=session.id,nonce=job.nonce,key_tag=job.key_tag,credential_version=job.spec.get('credential_version',1))
         await db.commit()
         return StreamingResponse(preparation.code_stream(async_session_maker,descriptor,secret),media_type='text/csv',headers={
             'Content-Disposition':f'attachment; filename="diagnostic_{session_id}_codes.csv"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
@@ -124,10 +124,12 @@ async def action(request:Request,session_id:int,action:str,db=Depends(get_db),us
         if job:raise WorkPlanError('Используйте скачивание кодов на странице подготовки. / Дайындау бетіндегі кодтарды жүктеуді пайдаланыңыз.')
         if action!='codes' or session.status!='prepared':raise WorkPlanError('Действие недоступно.')
         people=await repository.locked_people(db,session.id)
+        from app.modules.assessment.services.numeric_pupil_codes import allocate
+        allocated=await allocate(db,[p.student_id for p in people])
         rows=[]
         for person in people:
-            raw=service.access_code();person.access_hash=service.digest(raw)
-            rows.append((person.school_name,person.class_label,person.full_name,'-'.join(raw[i:i+4] for i in range(0,16,4))))
+            raw,_=allocated[person.student_id];person.access_hash=service.digest(raw);person.access_code_counter=None
+            rows.append((person.school_name,person.class_label,person.full_name,raw[:4]+' '+raw[4:]))
         await db.commit();return codes(rows,session.id)
     except WorkPlanError as exc:await db.rollback();raise HTTPException(400,str(exc)) from exc
     except Exception:await db.rollback();raise

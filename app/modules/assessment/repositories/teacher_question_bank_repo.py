@@ -15,7 +15,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select, delete
+from sqlalchemy import func, select, delete, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.assessment.enums import (
@@ -29,6 +29,7 @@ from app.modules.assessment.models import (
     QuestionBankItem, QuestionBankLanguageVariant,
     QuestionBankItemObjective, LearningObjective, QuestionBankItemReview,
 )
+from app.modules.assessment.models_learning_objective_reference import LearningObjectiveProgram
 from app.modules.education.models import Subject, SchoolClass, SchoolClassSubjectTeacher
 from app.modules.users.models import User
 from app.modules.assessment.repositories.learning_objective_quarter_queries import objective_quarter_matches, \
@@ -176,6 +177,7 @@ class TeacherQuestionBankLearningObjectiveRow:
     title_ru: str | None
     title_segments_kz: tuple[dict[str, str], ...] = ()
     title_segments_ru: tuple[dict[str, str], ...] = ()
+    equivalence_key: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1478,6 +1480,11 @@ class TeacherQuestionBankRepo:
                 LearningObjective.code.label(
                     "code"
                 ),
+                LearningObjectiveProgram.source_id.label("objective_source_id"),
+                LearningObjectiveProgram.appendix_number.label("objective_appendix"),
+                LearningObjectiveProgram.is_active.label("objective_program_active"),
+                LearningObjective.education_track.label("objective_track"),
+                LearningObjective.language_skill.label("objective_skill"),
                 LearningObjective.title_segments_kz.label("title_segments_kz"),
                 LearningObjective.title_segments_ru.label("title_segments_ru"),
                 objective_display_title("kz").label(
@@ -1487,7 +1494,9 @@ class TeacherQuestionBankRepo:
                     "title_ru"
                 ),
             )
+            .outerjoin(LearningObjectiveProgram, LearningObjectiveProgram.id == LearningObjective.program_id)
             .where(
+                or_(LearningObjective.program_id.is_(None), LearningObjectiveProgram.is_active.is_(True)),
                 LearningObjective.subject_id
                 == subject_id,
                 LearningObjective.grade_level
@@ -1505,6 +1514,8 @@ class TeacherQuestionBankRepo:
 
         result = await db.execute(stmt)
 
+        raw_rows = result.all()
+        contexts = {row.learning_objective_id: row for row in raw_rows}
         items = [
             TeacherQuestionBankLearningObjectiveRow(
                 learning_objective_id=(
@@ -1517,11 +1528,12 @@ class TeacherQuestionBankRepo:
                 title_segments_kz=tuple(row.title_segments_kz or []),
                 title_segments_ru=tuple(row.title_segments_ru or []),
             )
-            for row in result.all()
+            for row in raw_rows
         ]
 
         forms = await Formulations.for_objectives(db,
                                                   objective_ids=list({item.learning_objective_id for item in items}))
+        from app.modules.assessment.helpers.objective_equivalence import objective_equivalence_key
         projected = []
         for item in items:
             changes = {}
@@ -1538,7 +1550,13 @@ class TeacherQuestionBankRepo:
                     changes['title_' + language] = None if language == 'ru' else ''
                     if hasattr(item, 'title_segments_' + language):
                         changes['title_segments_' + language] = ()
-            projected.append(replace(item, **changes))
+            current = replace(item, **changes)
+            context = contexts[item.learning_objective_id]
+            key = objective_equivalence_key(current, subject_id=subject_id, grade_level=grade_level,
+                source_id=context.objective_source_id, appendix=context.objective_appendix,
+                education_track=context.objective_track, language_skill=context.objective_skill,
+                program_active=context.objective_program_active)
+            projected.append(replace(current, equivalence_key=key))
         return projected
 
     @staticmethod

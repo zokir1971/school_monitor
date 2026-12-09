@@ -27,6 +27,7 @@ async def enqueue(db,user,values,plan_ids,class_ids,secret):
         context=await works.own(db,user,integer(values.get('context_plan_id'),1,2147483647))
         class_ids=await repo.filtered_ids(db,context,integer(values.get('year'),2000,2100),values)
     session,spec=await sessions.create(db,user,values,plan_ids,class_ids,prepare_only=True)
+    spec['credential_version']=2
     spec['draft_key']=str(user.id)+':'+str(values.get('year'))+':'+str(values.get('context_plan_id'))
     nonce=secrets.token_hex(16)
     job=Job(session_id=session.id,owner_id=user.id,request_key=request_key,state='queued',spec=spec,nonce=nonce,key_tag=key_tag(secret,nonce),cursor=0,pupil_count=0)
@@ -59,6 +60,11 @@ async def populate_class(db,session,job,secret):
     if job.pupil_count+len(pupils)>100000:raise WorkPlanError('Превышен лимит 100000 учеников. / 100000 оқушы шегінен асты.')
     configs={str(p['id']):p for p in spec['plans']}
     required={pid:set(p['languages']) for pid,p in configs.items()}
+    from app.modules.assessment.helpers.diagnostic_credentials import credential_version
+    allocated={}
+    if credential_version(job)==2:
+        from .numeric_pupil_codes import allocate
+        allocated=await allocate(db,[p.student_id for p in pupils],job=job,secret=secret)
     counts=Counter();people=[]
     for pupil in pupils:
         if pupil.instruction_language not in ('kz','ru','uz','ug','tg'):
@@ -73,7 +79,8 @@ async def populate_class(db,session,job,secret):
         people.append(dict(session_id=session.id,student_id=pupil.student_id,school_class_id=cls,
             full_name=' '.join(s for s in (pupil.last_name,pupil.first_name,pupil.middle_name) if s),
             class_label=f'{pupil.grade_level}{pupil.letter}',school_name=pupil.school_name,
-            access_hash=sessions.digest(code(secret,job,pupil.student_id)),assignments=assignments))
+            access_hash=sessions.digest(allocated[pupil.student_id][0] if allocated else code(secret,job,pupil.student_id)),
+            access_code_counter=allocated[pupil.student_id][1] if allocated else None,assignments=assignments))
     await repo.insert_people(db,people)
     job.pupil_count+=len(people);job.cursor+=1
     if job.cursor==len(spec['classes']):
@@ -129,7 +136,13 @@ def csv_chunk(rows,job,secret,header=False):
     out=io.StringIO();writer=csv.writer(out,delimiter=';')
     if header:out.write('\ufeff');writer.writerow(['Школа / Мектеп','Класс / Сынып','ФИО / Аты-жөні','Код'])
     for row in rows:
-        values=[row.school_name,row.class_label,row.full_name,code(secret,job,row.student_id)]
+        raw=code(secret,job,row.student_id,getattr(row,'access_code_counter',None) or 0)
+        from app.modules.assessment.helpers.diagnostic_credentials import credential_version
+        if credential_version(job)==2:
+            import hmac
+            if not hmac.compare_digest(sessions.digest(raw),row.access_hash):
+                raise WorkPlanError('Код изменён. Обновите страницу подготовки. / Код өзгерді. Дайындау бетін жаңартыңыз.')
+        values=[row.school_name,row.class_label,row.full_name,raw]
         writer.writerow(["'"+v if v.lstrip().startswith(('=','+','-','@')) else v for v in values])
     return out.getvalue().encode('utf-8')
 

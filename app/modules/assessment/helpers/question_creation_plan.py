@@ -1,6 +1,8 @@
 """Pure shared plan validation: count is separate from score per question."""
 import json
 from dataclasses import replace
+from copy import deepcopy
+from .teacher_rubric import teacher_criteria
 from decimal import Decimal, InvalidOperation
 
 from app.modules.assessment.enums import AssessmentQuestionType, AssessmentQuestionDifficulty
@@ -12,7 +14,7 @@ MAX_QUESTIONS = 10
 
 def parse_plan(raw, *, ai=False):
     try:
-        if isinstance(raw, str) and len(raw) > 20000:
+        if isinstance(raw, str) and len(raw) > 100000:
             raise ValueError()
         rows = json.loads(raw) if isinstance(raw, str) else raw
         if not isinstance(rows, (list, tuple)) or not 1 <= len(rows) <= MAX_QUESTIONS:
@@ -24,10 +26,13 @@ def parse_plan(raw, *, ai=False):
             count = row['count']
             if type(count) is not int or not 1 <= count <= MAX_QUESTIONS:
                 raise ValueError('Количество карточек: целое число 1–10 / Карточкалар саны: 1–10 бүтін сан.')
+            rubric = teacher_criteria(row)
             if row.get('element_score_policy') == POLICY:
                 meta = parameters(kind, row)
                 result.append(
                     dict(question_type=kind, difficulty=level, count=count, max_score=str(maximum(meta)), **meta))
+                if rubric is not None:
+                    result[-1]['teacher_criteria'] = rubric
                 continue
             score = Decimal(str(row['max_score']))
             if not score.is_finite() or score <= 0 or score > 100 or score.as_tuple().exponent < -2:
@@ -57,7 +62,7 @@ def parse_plan(raw, *, ai=False):
 
 
 def expand_plan(rows):
-    return tuple({k: v for k, v in r.items() if k != 'count'}
+    return tuple({k: deepcopy(v) for k, v in r.items() if k != 'count'}
                  for r in rows for _ in range(r['count']))
 
 
@@ -84,6 +89,9 @@ def validate_plan_response(request, response):
         raise ValueError('AI вернул неверное количество заданий набора.')
     objective_id = request.objectives[0].learning_objective_id
     for question, slot in zip(response.questions, slots):
+        rubric = teacher_criteria(slot)
+        if rubric is not None and question.grading_settings.get('criteria') != rubric:
+            raise ValueError('AI изменил рубрику учителя / AI мұғалім рубрикасын өзгертті.')
         if weighted(slot):
             if any(question.grading_settings.get(k) != v for k, v in parameters(slot['question_type'], slot).items()):
                 raise ValueError('AI изменил параметры оценивания / AI бағалау параметрлерін өзгертті.')

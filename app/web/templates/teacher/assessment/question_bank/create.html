@@ -1,4 +1,6 @@
+{% from 'teacher/assessment/question_bank/components/task_language.html' import fixed_language_select, mono_notice with context %}
 {% from 'teacher/assessment/question_bank/components/manual_set_context.html' import set_context with context %}
+{% from 'teacher/assessment/question_bank/components/variant_labels.html' import variant_text with context %}
 {% from 'teacher/assessment/question_bank/components/creation_plan.html' import creation_plan with context %}
 {% from 'teacher/assessment/question_bank/components/objective_picker.html' import objective_picker with context %}
 {% from 'teacher/assessment/question_bank/components/objective_preview.html' import objective_preview, objective_language_select with context %}
@@ -35,8 +37,8 @@
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/manual_sets.css') }}?v=67">
 <script defer src="{{ url_for('static',path='js/teacher/assessment/question_bank/manual_sets.js') }}?v=65"></script>
-<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/creation_plan.css') }}?v=63">
-<script defer src="{{ url_for('static',path='js/teacher/assessment/question_bank/creation_plan.js') }}?v=65"></script>
+<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/creation_plan.css') }}?v=449">
+<script defer src="{{ url_for('static',path='js/teacher/assessment/question_bank/creation_plan.js') }}?v=449"></script>
 <link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/page_heading.css') }}?v=40">
 
 <link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/question_bank_objective_preview.css') }}">
@@ -80,7 +82,7 @@
       <form id="scope-form" method="get"
             action="{{ url_for('teacher_question_bank_item_create_page') }}">
         <div class="qb-create-filters qb-create-filters--scope">
-          {{ objective_language_select(qb_selected_language, id='qb-create-language') }}
+          {% if single_language %}{{ fixed_language_select(single_language, 'qb-create-language') }}{% else %}{{ objective_language_select(qb_selected_language, id='qb-create-language') }}{% endif %}
           <label for="qb-create-subject">{{ _('Пән / Предмет') }}
             <select id="qb-create-subject" name="subject_id" required>
               <option value="">{{ _('Таңдаңыз / Выберите') }}</option>
@@ -224,7 +226,7 @@
     {% for row in recent_sets %}
     <div class="qb-set-row">
       <div class="qb-set-history__info">
-        <a href="{{ url_for('teacher_question_bank_item_create_page') }}?set_token={{ row.token }}" data-sm-action="primary">{{ _('Набор заданий') }} · {{ _('Карточек сохранено') }}: {{ row.item_ids|select|list|length }}/{{ row.item_ids|length }}</a>
+        <a href="{{ url_for('teacher_question_bank_item_create_page') }}?set_token={{ row.token }}" data-sm-action="primary">{{ _('Набор заданий') }} · {{ variant_text('Вариантов задания сохранено') }}: {{ row.item_ids|select|list|length }}/{{ row.item_ids|length }}</a>
         {{ set_context(row.context) }}
       </div>
       <form method="post" action="{{ url_for('teacher_question_creation_set_delete', token=row.token) }}" data-qb-delete-set data-confirm="{{ _('Удалить набор? Сохранённые задания останутся в банке. Незавершённые задания не сохранятся.') }}">
@@ -252,7 +254,7 @@
   {% if manual_set %}
   <section class="qb-plan-progress qb-set-compact">
     <div class="qb-set-row">
-      <strong>{{ _('Набор заданий') }} · {{ _('Карточек сохранено') }}: {{ manual_set.item_ids|select|list|length }}/{{ manual_set.slots|length }}{% if creation_slot %} · {{ _('Карточка') }} {{ slot_index+1 }}/{{ manual_set.slots|length }}{% endif %}</strong>
+      <strong>{{ _('Набор заданий') }} · {{ variant_text('Вариантов задания сохранено') }}: {{ manual_set.item_ids|select|list|length }}/{{ manual_set.slots|length }}{% if creation_slot %} · {{ variant_text('Вариант задания') }} {{ slot_index+1 }}/{{ manual_set.slots|length }}{% endif %}</strong>
       <div class="qb-set-actions">
         <a class="qb-set-new" href="{{ url_for('teacher_question_bank_item_create_page') }}" data-sm-action="primary">{{ _('Создать новый набор') }}</a>
         <form method="post" action="{{ url_for('teacher_question_creation_set_delete', token=manual_set.token) }}" data-qb-delete-set data-confirm="{{ _('Удалить набор? Сохранённые задания останутся в банке. Незавершённые задания не сохранятся.') }}">

@@ -1,6 +1,5 @@
 """One Responses request creates the source and an identical RU/KZ translation."""
 import json
-from app.modules.assessment.helpers.question_prose_layout import EXPLANATION_AUTHORING_RULES
 from copy import deepcopy
 from dataclasses import replace
 from app.modules.assessment.ai.openai_question_provider import OpenAIQuestionProvider
@@ -117,89 +116,39 @@ def parse_bilingual(raw_output, request):
     return attach_image(result, getattr(request, 'source_image_key', None))
 
 
+def parse_monolingual(raw_output, request):
+    from app.modules.assessment.helpers.generation_response_diagnostics import validate_response_envelope
+    from app.modules.assessment.helpers.element_scoring import inject_parameters
+    from app.modules.assessment.helpers.ai_source_image import inject_option_assets, attach_image
+    payload=json.loads(raw_output)
+    validate_response_envelope(payload, request.question_count)
+    from app.modules.assessment.helpers.generated_choice_duplicates import normalize_exact_choice_duplicates, DUPLICATE_NOTICE
+    payload, removed_duplicates=normalize_exact_choice_duplicates(payload)
+    payload=inject_option_assets(inject_parameters(payload,request),request.image_option_keys)
+    result=AIQuestionResponseParser.parse_payload(payload=payload,request=request)
+    from app.modules.assessment.helpers.question_creation_plan import validate_plan_response
+    validate_plan_response(request,result)
+    if removed_duplicates:
+        result=replace(result,warnings=tuple(result.warnings)+(DUPLICATE_NOTICE,),
+            metadata=dict(result.metadata,normalized_duplicate_options=removed_duplicates))
+    return attach_image(result,request.source_image_key)
+
+
 class BilingualGenerationProvider(OpenAIQuestionProvider):
     def _get_client(self, *, api_key):
         client = super()._get_client(api_key=api_key)
         return client.with_options(max_retries=0) if hasattr(client, 'with_options') else client
 
     def _build_prompt(self, request):
+        from .planned_question_prompt import generation_instructions
         prompt = AIQuestionPromptBuilder.build(request)
-        if request.language.value not in ['ru', 'kk']:
-            if request.creation_plan:
-                return replace(prompt, system_prompt=prompt.system_prompt+'\nFollow this exact ordered plan; each entry is one distinct question with its own unchanged score: '+json.dumps(request.creation_plan))
-            return prompt
-        if all(row.question_type.value=='single_choice' for row in request.question_types):
-            from app.modules.assessment.ai.single_choice_parts_prompt import build_single_choice_prompt
-            result=build_single_choice_prompt(prompt,request)
-            # Specialized prompts inherit the SAME final explanation contract.
-            return replace(result,system_prompt=result.system_prompt.replace(EXPLANATION_AUTHORING_RULES,'')+'\n'+EXPLANATION_AUTHORING_RULES)
-        target = target_language(request.language)
-        from app.modules.assessment.helpers.generation_slot_rules import generation_plan
-        override = r'''
-BILINGUAL SHARED-STRUCTURE OVERRIDE — INLINE PROSE (supersedes previous bilingual examples):
-Return ONE JSON object with the normal questions array and
-"translation":{"language":"TARGET","mode":"inline_v1"}.
-Generate technical structure, formulas, numbers, IDs and keys ONLY ONCE.
-Instead of a human-language string, emit {"source":"source-language prose",
-"translation":"TARGET-language prose"} AT THAT SAME FIELD.
-Example text segment: {"type":"text","text":{"source":"Берілген функциялар: ",
-"translation":"Даны функции: "}}.
-Example math segment: {"type":"latex","text":"f(x)=2x+1"} (one shared string).
-Example option: {"value":"A","segments":[{"type":"latex","text":"1.104"}]}.
-Numeric-only options have NO prose wrapper and NO separate translation.
-Apply bilingual prose pairs to title, instruction, explanation, author_comment,
-all human text segments in statement, options, left/right matching columns,
-formula meanings, criteria, labels, hints and textual accepted_answers/word_bank
-where the type supports translated answers. Translate EVERY human text field.
-Never put a pair in question_type, difficulty, IDs, option value, symbol keys,
-math/latex strings, numeric answer values, scores, booleans, or media paths.
-Do not include text_maps, translation.questions, JSON paths or a second copy
-of technical content. No duplicate plain text field when text_segments exist.
-Use separate text/latex segments; no prose inside latex, even in \text{...}.
-Put ALL givens in the visible text_segments; a plain text fallback is not rendered
-when rich segments exist. Preserve numbers and mathematical tokens in prose
-translations exactly. Prefer math segments for exponents and expressions.
-Use natural word order in both languages, including text BEFORE a formula.
-EXACT ORDERED CREATION PLAN follows: each entry describes ONE distinct question.
-Use its own type, difficulty, score and counts. Never distribute a slot score
-among other questions. slot_id identifies an entry in this plan, not a student
-answer; return questions in this exact order. Do not output audit/plan fields.
-'''.replace('TARGET', target)
-        override += json.dumps(generation_plan(request), ensure_ascii=False)
-        override += """
-FINAL CONTENT AUDIT BEFORE RETURNING JSON (do not output the audit):
-For EVERY question verify the mathematical truth of EVERY option against the
-exact criterion in its statement. For multiple_choice the number of genuinely
-true options AND the length of answer_key.values must BOTH equal that question's
-max_score. For a two-point question use exactly TWO true and TWO false A-D options.
-For three points use THREE true and ONE false A-D options.
-If more options are true than the slot requires, REWRITE that distractor or the statement before
-returning; NEVER merely omit a true option from answer_key.values.
-Approximation tasks must explicitly state precision (decimal places, significant
-figures, tolerance, or the exact truncation requested). All competing answers
-are judged by THAT SAME criterion. Do not mix an exact binomial expansion and
-several approximations of different precision as interchangeable true answers.
-For single_choice there must be exactly ONE correct option PER PART under that criterion.
-Recalculate numeric expressions and rounding. Use '=' only for exact identities;
-use approximate notation for rounded/truncated values. Keep every numeric/formula
-token unchanged in translation, including intermediate values in explanations.
-Each question must assess the ACTION in the selected learning objective, not
-merely mention its topic. If the goal is APPLYING a formula to approximate
-values, require that application in single_choice, multiple_choice, matching
-and formula parts alike. A recall question asking for the formula itself or
-names of its terms does not satisfy that application goal.
-Advanced difficulty must require deeper reasoning (e.g. comparing approximations,
-choosing a suitable truncation or analysing an error), not just more pairs.
-Ensure explanation agrees with the statement, every correct option and the key.
-For Russian statements use natural word order with a text segment before
-the first formula when needed; avoid a literal Kazakh-order sentence.
-Do not add audit fields or reasoning to the output JSON.
-"""
-        override += "\nWEIGHTED ELEMENTS V2 OVERRIDE: For slots with element_score_policy=weighted_elements_v2, use EXACTLY element_count independently answered elements per card, NEVER max_score elements. One correct element earns points_per_element; max_score is the specified product. Return one common statement per card; do not repeat only the first part in the common statement. Use existing per_part/per_pair/per_gap policies and structure, the server attaches the trusted weight metadata. multiple_choice has exactly option_count options and correct_option_count true options; its full exact answer set earns points_per_element, otherwise zero. short_text/image_choice contain one question per card; make more cards for more such questions. manual_review criteria must match criterion_points individually, with their sum equal to max_score. Never derive counts from points. This overrides earlier score-count examples and all 'one point' instructions for weighted slots. Return every requested card, source and translation in inline_v1 in one valid JSON document.\n"
-        return replace(prompt, system_prompt=prompt.system_prompt+'\n'+override)
+        bilingual = request.requires_bilingual and request.language.value in {'ru', 'kk'}
+        return replace(prompt, system_prompt=generation_instructions(request, bilingual=bilingual))
 
     def _parse_response(self, raw_output, request):
         self.last_generation_output = raw_output
+        if not request.requires_bilingual:
+            return parse_monolingual(raw_output,request)
         if request.language.value not in ['ru', 'kk']:
             return super()._parse_response(raw_output, request)
         try:

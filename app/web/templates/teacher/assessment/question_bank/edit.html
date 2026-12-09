@@ -31,7 +31,7 @@
   <header class="qb-page-heading">
     <h1>{{ _('Тапсырманы өңдеу #') }}{{ item.item_id }}</h1>
     <nav class="qb-page-heading__actions" aria-label="{{ _('Тапсырманы өңдеу') }}">
-      {% if item.language.value in ['ru','kk'] %}
+      {% if item.language.value in ['ru','kk'] and not single_language %}
       <a class="qb-page-heading__button" href="{{ url_for('teacher_question_languages',item_id=item.item_id) }}" data-sm-action="nav">{{ _('Русская и казахская версии') }}</a>
       {% endif %}
       <a class="qb-page-heading__button" href="{{ url_for('teacher_question_bank_item_detail_page',item_id=item.item_id) }}" data-sm-action="nav" data-sm-back="true">{{ _('← Тапсырмаға қайту') }}</a>

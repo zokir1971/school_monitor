@@ -29,7 +29,9 @@ async def save_generated_variant(db, *, item_id, response, user_id, language):
     await db.flush()
 
 
-async def save_generated_variants(db, *, item_ids, response, user_id, language):
+async def save_generated_variants(db, *, item_ids, response, user_id, language, requires_bilingual=True):
+    if not requires_bilingual:
+        return
     if code(language) not in ['ru', 'kk']:
         return
     from sqlalchemy import select

@@ -1,3 +1,4 @@
+{% from 'teacher/assessment/question_bank/components/task_language.html' import language_name with context %}
 {% extends 'base.html' %}
 {% block title %}{{ _('Полученные задания AI') }}{% endblock %}
 {% block extra_css %}
@@ -21,13 +22,13 @@
   <h2>{{ _('Задание') }} {{ card.index + 1 }}</h2>
   {% if card.saved %}
     <p>{{ _('Задание уже сохранено в черновики.') }}</p>
-    <a class="qb-recovery__button" href="{{ url_for('teacher_question_languages',item_id=card.saved) }}" data-sm-action="nav">{{ _('Открыть задание') }} #{{ card.saved }}</a>
+    <a class="qb-recovery__button" href="{{ url_for('teacher_question_languages' if run.proposal.request.requires_bilingual|default(true) else 'teacher_question_bank_item_edit_page',item_id=card.saved) }}" data-sm-action="nav">{{ _('Открыть задание') }} #{{ card.saved }}</a>
   {% elif card.editor %}
     {% if card.error %}<div class="qb-recovery__error" role="alert">{{ _('Ошибка проверки') }}: {{ card.error }}</div>
-    {% else %}<p class="qb-recovery__notice">{{ _('Структура прошла проверку. Проверьте содержание на обоих языках.') }}</p>{% endif %}
-    <p>{{ _('Слева — исходное задание, справа — перевод текстов. Формулы и ключи ответов общие. Удалите из перевода ошибочно добавленные поля формул; недостающие переводы заполните.') }}</p>
+    {% else %}<p class="qb-recovery__notice">{% if run.proposal.request.requires_bilingual|default(true) %}{{ _('Структура прошла проверку. Проверьте содержание на обоих языках.') }}{% else %}{{ 'Структура проверена. Проверьте содержание задания.' if ui_language()=='ru' else 'Құрылым тексерілді. Тапсырма мазмұнын тексеріңіз.' }}{% endif %}</p>{% endif %}
+    {% if run.proposal.request.requires_bilingual|default(true) %}<p>{{ _('Слева — исходное задание, справа — перевод текстов. Формулы и ключи ответов общие. Удалите из перевода ошибочно добавленные поля формул; недостающие переводы заполните.') }}</p>{% endif %}
     <section class="qb-recovery__preview" aria-label="{{ _('Исходное задание') }}">
-      <h3>{{ _('Исходное задание') }} · {{ 'Қазақша' if run.proposal.input.language == 'kk' else 'Русский' }}</h3>
+      <h3>{{ _('Исходное задание') }} · {{ language_name(run.proposal.input.language) }}</h3>
       <div id="qb-recovery-preview"></div>
     </section>
     <form method="post" action="{{ url_for('teacher_ai_recovery_submit',token=run.token) }}" id="qb-recovery-form">
@@ -66,7 +67,7 @@
       'add':_('Добавить элемент'), 'remove':_('Удалить'), 'yes':_('Да'), 'no':_('Нет'),
       'invalid':_('Некорректная структура JSON.'), 'empty':_('Пустое значение')
     }|tojson }}</script>
-    <script src="{{ url_for('static',path='js/teacher/assessment/question_bank/ai_recovery.js') }}?v=2" defer></script>
+    <script src="{{ url_for('static',path='js/teacher/assessment/question_bank/ai_recovery.js') }}?v=436" defer></script>
   {% else %}
     <p>{{ _('Структура этого задания повреждена. Остальные задания доступны в списке выше.') }}</p>
     {% if card.error %}<p>{{ card.error }}</p>{% endif %}
