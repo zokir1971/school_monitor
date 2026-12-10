@@ -30,6 +30,7 @@ class UserWorkspaceRepo:
         db: AsyncSession,
         *,
         staff_member_id: int,
+        school_id: int | None = None,
     ) -> bool:
         """
         Проверяет существование активной записи
@@ -45,6 +46,8 @@ class UserWorkspaceRepo:
             .limit(1)
         )
 
+        if school_id is not None:
+            stmt = stmt.where(SchoolStaffMember.school_id == school_id)
         result = await db.execute(stmt)
 
         return result.scalar_one_or_none() is not None
@@ -55,7 +58,7 @@ class UserWorkspaceRepo:
         *,
         staff_member_id: int,
     ) -> bool:
-        """Same active joins as the teaching-scope list; stop after a match."""
+        """Fast legacy existence check for non-administrator workspaces."""
         scope = (
             select(SchoolClassSubjectTeacher.id)
             .select_from(SchoolClassSubjectTeacher)

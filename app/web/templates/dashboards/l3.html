@@ -10,6 +10,11 @@
 {% set role=user.role.value if user.role is not string else user.role %}
 <div class="role-dashboard">
 <header class="role-dashboard__heading"><h1>{{ "Панель администратора школы" if ru else "Мектеп әкімшісінің панелі" }}</h1></header>
+{% if staff_link_notice %}
+<section class="role-dashboard__section" aria-label="{{ 'Доступ сотрудника' if ru else 'Қызметкердің қолжетімділігі' }}">
+<p role="status">{{ staff_link_notice }}</p>
+</section>
+{% endif %}
 <nav class="role-dashboard__nav" aria-label="{{ 'Разделы панели' if ru else 'Панель бөлімдері' }}">
 <a href="#administration" data-sm-action="nav">{{ "Администрирование" if ru else "Әкімшілендіру" }}</a>
 <a href="#control" data-sm-action="nav">{{ "Внутришкольный контроль" if ru else "Мектепішілік бақылау" }}</a>

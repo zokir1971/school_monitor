@@ -539,3 +539,12 @@ table.grid td.col--num{
   .modal__dialog{ width: calc(100vw - 16px); margin: 8px auto; }
   .months-grid{ grid-template-columns: 1fr; }
 }
+
+/* A full editor must wait for acknowledged inline writes. */
+.cell-save-notice {position:fixed;top:76px;right:16px;z-index:10000;max-width:min(480px,calc(100vw - 32px));box-sizing:border-box;padding:14px 18px;border:1px solid #93c5fd;border-radius:10px;background:#eff6ff;color:#1e40af;box-shadow:0 6px 24px #0f172a22;font:14px/1.5 system-ui,sans-serif}
+.cell-save-notice[hidden] {display:none!important}
+.cell-save-notice[data-state="error"] {border-color:#fda29b;background:#fff1f0;color:#b42318}
+.cell-save-notice[data-state="saving"]::before {content:"";display:inline-block;width:14px;height:14px;margin-right:10px;border:2px solid #bfdbfe;border-top-color:#2563eb;border-radius:50%;vertical-align:middle;animation:cell-save-spin .8s linear infinite}
+.row-edit-link[aria-busy="true"] {opacity:.65;cursor:wait}
+@keyframes cell-save-spin {to {transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.cell-save-notice[data-state="saving"]::before {animation:none}}

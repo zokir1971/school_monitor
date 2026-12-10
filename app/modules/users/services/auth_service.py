@@ -38,6 +38,8 @@ class UserAuthService:
         if not await run_in_threadpool(verify_password, password, user.password_hash):
             return None
 
+        from app.modules.users.services.school_admin_staff_link import ensure_link
+        await ensure_link(db, user)
         user.last_login_at = utcnow()
         await db.flush()
 

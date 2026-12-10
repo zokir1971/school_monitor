@@ -204,6 +204,8 @@ async def login_submit(
     # Это также не позволяет workspace предыдущего входа
     # остаться активным после новой авторизации.
 
+    from app.modules.users.services.school_admin_staff_link import ensure_link
+    await ensure_link(db, user)
     from app.modules.users.models import utcnow
     user.last_login_at = utcnow()
     await db.commit()

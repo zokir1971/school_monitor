@@ -161,13 +161,15 @@ class UserWorkspaceService:
         # STAFF / TEACHER
         # -----------------------------------------------------
 
-        if staff_member_id is not None:
+        school_id = user.school_id
+        if staff_member_id is not None and (user_role != UserRole.SCHOOL_ADMIN or school_id is not None):
 
             has_staff = (
                 await UserWorkspaceRepo
                 .has_active_staff_member(
                     db,
                     staff_member_id=staff_member_id,
+                    school_id=school_id,
                 )
             )
 
@@ -185,10 +187,18 @@ class UserWorkspaceService:
                 # A teacher already uses PRIMARY; no extra teacher panel is added.
                 # Other roles need only an existence check, not the full scope list.
                 if user_role != UserRole.TEACHER:
-                    has_teaching_scope = await UserWorkspaceRepo.has_active_teaching_scope(
-                        db,
-                        staff_member_id=staff_member_id,
-                    )
+                    if user_role == UserRole.SCHOOL_ADMIN:
+                        # Reuse the actual subject/year/load policy, including courses
+                        # and home education. No teacher access from a job title alone.
+                        from app.modules.education.services.subject_options import school_subjects, current_year
+                        scopes = await school_subjects(db, school_id, current_year(),
+                            staff_member_id=staff_member_id, teaching_scope=True)
+                        has_teaching_scope = bool(scopes)
+                    else:
+                        has_teaching_scope = await UserWorkspaceRepo.has_active_teaching_scope(
+                            db,
+                            staff_member_id=staff_member_id,
+                        )
                     if has_teaching_scope:
                         cls._append_if_missing(
                             items,

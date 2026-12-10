@@ -168,6 +168,9 @@ class AdminRegistrationService:
             )
             user = await UserRepo.add(db, user)
             if target_role == UserRole.SCHOOL_ADMIN:
+                from app.modules.users.services.school_admin_staff_link import ensure_link
+                await ensure_link(db, user)
+            if target_role == UserRole.SCHOOL_ADMIN:
                 from app.modules.users.models_school_admin_access import SchoolAdminAccessEvent
                 db.add(SchoolAdminAccessEvent(school_id=user_school_id,target_user_id=user.id,
                     actor_user_id=user.id,action='register',previous_role='',next_role='school_admin'))
