@@ -3,7 +3,7 @@
 {% extends 'base.html' %}
 {% block title %}{{ _('Полученные задания AI') }}{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/ai_recovery.css') }}?v=456">
+<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/ai_recovery.css') }}?v=460">
 {% endblock %}
 {% block content %}
 <main class="qb-recovery">
@@ -26,7 +26,7 @@
     <p>{{ _('Задание уже сохранено в черновики.') }}</p>
     <a class="qb-recovery__button" href="{{ url_for('teacher_question_languages' if run.proposal.request.requires_bilingual|default(true) else 'teacher_question_bank_item_edit_page',item_id=card.saved) }}" data-sm-action="nav">{{ _('Открыть задание') }} #{{ card.saved }}</a>
   {% elif card.editor %}
-    {% if card.error %}<div class="qb-recovery__error" role="alert">{{ _('Ошибка проверки') }}: {{ card.error }}</div>
+    {% if card.error %}<div class="qb-recovery__error" role="alert">{% if 'Conflicting plain and segmented statement translations.' in card.error %}{{ 'AI вернул два разных перевода одного условия. Сравните их в блоке ниже и выберите подходящий перевод, затем сохраните исправления и проверьте задание.' if ui_language()=='ru' else 'AI бір тапсырма шартының екі түрлі аудармасын берді. Төмендегі бөлімде оларды салыстырып, сәйкес аударманы таңдаңыз. Содан кейін түзетулерді сақтап, тапсырманы тексеріңіз.' }}{% else %}{{ _('Ошибка проверки') }}: {{ card.error }}{% endif %}</div>
     {% else %}<p class="qb-recovery__notice">{% if run.proposal.request.requires_bilingual|default(true) %}{{ _('Структура прошла проверку. Проверьте содержание на обоих языках.') }}{% else %}{{ 'Структура проверена. Проверьте содержание задания.' if ui_language()=='ru' else 'Құрылым тексерілді. Тапсырма мазмұнын тексеріңіз.' }}{% endif %}</p>{% endif %}
     {% if run.proposal.request.requires_bilingual|default(true) %}<p>{{ _('Слева — исходное задание, справа — перевод текстов. Формулы и ключи ответов общие. Удалите из перевода ошибочно добавленные поля формул; недостающие переводы заполните.') }}</p>{% endif %}
     <section class="qb-recovery__preview" aria-label="{{ _('Исходное задание') }}">
@@ -72,6 +72,13 @@
       'question_type':_('Тип задания'), 'difficulty':_('Уровень'),
       'max_score':_('Максимальный балл'), 'learning_objective_ids':_('Учебные цели'),
       'add':_('Добавить элемент'), 'remove':_('Удалить'), 'yes':_('Да'), 'no':_('Нет'),
+      'statementConflictTitle':('Два разных перевода условия' if ui_language()=='ru' else 'Шарттың екі түрлі аудармасы'),
+      'statementConflictHelp':('Сравните оба текста и выберите подходящий перевод. Автоматический выбор не выполняется. Затем нажмите «Сохранить исправления и проверить».' if ui_language()=='ru' else 'Екі мәтінді салыстырып, сәйкес аударманы таңдаңыз. Аударма автоматты түрде таңдалмайды. Содан кейін түзетулерді сақтап, тексеріңіз.'),
+      'statementFirst':('Перевод 1' if ui_language()=='ru' else '1-аударма'),
+      'statementSecond':('Перевод 2' if ui_language()=='ru' else '2-аударма'),
+      'useStatementFirst':('Использовать перевод 1' if ui_language()=='ru' else '1-аударманы қолдану'),
+      'useStatementSecond':('Использовать перевод 2' if ui_language()=='ru' else '2-аударманы қолдану'),
+      'statementResolved':('Выбранный перевод применён в редакторе. Сохраните исправления и проверьте задание.' if ui_language()=='ru' else 'Таңдалған аударма редакторда қолданылды. Түзетулерді сақтап, тапсырманы тексеріңіз.'),
       'translationMissing':('Перевод этого поля отсутствует' if ui_language()=='ru' else 'Бұл өрістің аудармасы жоқ'),
       'addTranslation':('Добавить перевод' if ui_language()=='ru' else 'Аударма қосу'),
       'shared':('Общее значение: задаётся в исходном задании' if ui_language()=='ru' else 'Ортақ мән: бастапқы тапсырмада беріледі'),
@@ -81,7 +88,7 @@
       '$suffix':('Текст после формулы' if ui_language()=='ru' else 'Формуладан кейінгі мәтін'),
       'invalid':_('Некорректная структура JSON.'), 'empty':_('Пустое значение')
     }|tojson }}</script>
-    <script src="{{ url_for('static',path='js/teacher/assessment/question_bank/ai_recovery.js') }}?v=456" defer></script>
+    <script src="{{ url_for('static',path='js/teacher/assessment/question_bank/ai_recovery.js') }}?v=460" defer></script>
   {% else %}
     <p>{{ _('Структура этого задания повреждена. Остальные задания доступны в списке выше.') }}</p>
     {% if card.error %}<p>{{ card.error }}</p>{% endif %}

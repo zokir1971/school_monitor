@@ -10,7 +10,8 @@
   const name = key => key.startsWith('/') ? key.slice(1).split('/').map(part => /^\d+$/.test(part) ? String(Number(part)+1) : labels[part] || part).join(' / ') : labels[key] || key;
   const el = (tag, text) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node; };
   let sharedDisplays = [];
-  const sync = () => { if (!raw.validationMessage) raw.value = JSON.stringify(data, null, 2); sharedDisplays.forEach(update => update()); renderPreview(); };
+  let updateStatementConflict = () => {};
+  const sync = () => { if (!raw.validationMessage) raw.value = JSON.stringify(data, null, 2); sharedDisplays.forEach(update => update()); renderPreview(); updateStatementConflict(); };
   const clone = value => JSON.parse(JSON.stringify(value));
   const button = (text, action) => { const node = el('button', text); node.type = 'button'; node.addEventListener('click', action); return node; };
   function renderValue(value, key, set, path, depth = 0) {
@@ -147,6 +148,50 @@
     }
     const used = new Set();
     const mapEntries = Object.keys(data.translation).map(key => ({key, path: canonical(key)}));
+    // Do not choose between contradictory prose automatically. Keep both
+    // visible and change only the two statement aliases after teacher selection.
+    const conflictPanel = el('section');
+    conflictPanel.className = 'qb-recovery__statement-conflict';
+    conflictPanel.setAttribute('aria-label', labels.statementConflictTitle);
+    root.append(conflictPanel);
+    const statementEntries = path => mapEntries.filter(entry => entry.path === path);
+    updateStatementConflict = () => {
+      conflictPanel.replaceChildren(); conflictPanel.hidden = true;
+      const segments = data.source.text_segments;
+      if (!mapMode || !Array.isArray(segments) || segments.length !== 1 || segments[0]?.type !== 'text') return;
+      const plain = statementEntries('/text');
+      const segmented = statementEntries('/text_segments/0/text');
+      if (!plain.length || !segmented.length) return;
+      const plainValues = plain.map(entry => data.translation[entry.key]);
+      const segmentValues = segmented.map(entry => data.translation[entry.key]);
+      if (![...plainValues, ...segmentValues].every(value => typeof value === 'string') ||
+          new Set(plainValues).size !== 1 || new Set(segmentValues).size !== 1) return;
+      const alternatives = [segmentValues[0], plainValues[0]];
+      if (alternatives[0] === alternatives[1]) return;
+      plain.forEach(entry => used.add(entry.key));
+      conflictPanel.hidden = false;
+      conflictPanel.append(el('h3', labels.statementConflictTitle), el('p', labels.statementConflictHelp));
+      const choices = el('div'); choices.className = 'qb-recovery__statement-choices';
+      alternatives.forEach((value, index) => {
+        const choice = el('div'); choice.className = 'qb-recovery__statement-choice';
+        choice.append(el('h4', index ? labels.statementSecond : labels.statementFirst));
+        const prose = el('p', value || labels.empty); prose.className = 'qb-recovery__statement-prose'; choice.append(prose);
+        const use = button(index ? labels.useStatementSecond : labels.useStatementFirst, () => {
+          if (raw.validationMessage) { raw.reportValidity(); return; }
+          // Read the current editor, not a stale text captured before an edit.
+          const currentValue = data.translation[(index ? plain : segmented)[0].key];
+          if (currentValue !== value) { render(); return; }
+          plain.forEach(entry => { delete data.translation[entry.key]; });
+          segmented.forEach(entry => { data.translation[entry.key] = currentValue; });
+          sync(); render();
+          const notice = el('p', labels.statementResolved); notice.className = 'qb-recovery__notice';
+          notice.setAttribute('role', 'status'); root.prepend(notice);
+        });
+        use.disabled = !value.trim(); choice.append(use); choices.append(choice);
+      });
+      conflictPanel.append(choices);
+    };
+    updateStatementConflict();
     function lookup(path) {
       if (mapMode) {
         const address = typeof path === 'string' ? path : pointer(path);
@@ -274,7 +319,6 @@
         if (!path.length) entries.sort(([a], [b]) => fieldRank(a) - fieldRank(b) || a.localeCompare(b, undefined, {numeric: true}));
         entries.forEach(([childKey, child]) => {
           if (!path.length && childKey === 'text' && Array.isArray(value.text_segments)) {
-            if (mapMode) mapEntries.filter(item => item.path === '/text' && typeof data.translation[item.key] === 'string').forEach(item => used.add(item.key));
             return;
           }
           group.append(walk(child, childKey, v => { value[childKey] = v; sync(); }, [...path, childKey], depth + 1));
@@ -311,6 +355,7 @@
     renderPreview();
     root.replaceChildren();
     sharedDisplays = [];
+    updateStatementConflict = () => {};
     root.classList.remove('qb-recovery__aligned');
     if (data.source && typeof data.source === 'object' && !Array.isArray(data.source) &&
         data.translation && typeof data.translation === 'object' && !Array.isArray(data.translation)) {
