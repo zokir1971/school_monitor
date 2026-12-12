@@ -9,7 +9,8 @@
   let data = JSON.parse(document.getElementById('qb-recovery-data').textContent);
   const name = key => key.startsWith('/') ? key.slice(1).split('/').map(part => /^\d+$/.test(part) ? String(Number(part)+1) : labels[part] || part).join(' / ') : labels[key] || key;
   const el = (tag, text) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node; };
-  const sync = () => { raw.value = JSON.stringify(data, null, 2); renderPreview(); };
+  let sharedDisplays = [];
+  const sync = () => { if (!raw.validationMessage) raw.value = JSON.stringify(data, null, 2); sharedDisplays.forEach(update => update()); renderPreview(); };
   const clone = value => JSON.parse(JSON.stringify(value));
   const button = (text, action) => { const node = el('button', text); node.type = 'button'; node.addEventListener('click', action); return node; };
   function renderValue(value, key, set, path, depth = 0) {
@@ -48,7 +49,8 @@
       }
       return group;
     }
-    const label = el('label', name(String(key)));
+    const label = el('label');
+    const caption = el('span', name(String(key))); caption.className = 'qb-recovery__label-text'; label.append(caption);
     let control;
     if (typeof value === 'boolean') {
       control = el('select');
@@ -128,12 +130,196 @@
     }
     content(source.content);
   }
+  function renderAligned() {
+    root.classList.add('qb-recovery__aligned');
+    const mapMode = (() => {
+      const keys = Object.keys(data.translation);
+      return keys.some(key => key.startsWith('/') || key.startsWith('$.') || ['$prefix', '$suffix'].includes(key)) ||
+        (!Object.hasOwn(data.translation, 'question_type') && !Object.hasOwn(data.translation, 'content') &&
+          keys.every(key => typeof data.translation[key] === 'string'));
+    })();
+    const pointer = path => '/' + path.map(key => String(key).replace(/~/g, '~0').replace(/\//g, '~1')).join('/');
+    function canonical(key) {
+      if (key.startsWith('/') || ['$prefix', '$suffix'].includes(key)) return key;
+      const value = key.startsWith('$.') ? key.slice(2) : key;
+      if (!/^[A-Za-z_][A-Za-z_0-9]*(?:(?:\.[A-Za-z_][A-Za-z_0-9]*)|(?:\[[0-9]+\]))*$/.test(value)) return null;
+      return pointer(value.match(/[A-Za-z_][A-Za-z_0-9]*|[0-9]+/g));
+    }
+    const used = new Set();
+    const mapEntries = Object.keys(data.translation).map(key => ({key, path: canonical(key)}));
+    function lookup(path) {
+      if (mapMode) {
+        const address = typeof path === 'string' ? path : pointer(path);
+        const match = mapEntries.find(item => item.key === address) || mapEntries.find(item => item.path === address);
+        if (!match) return {found: false};
+        used.add(match.key);
+        return {found: true, key: match.key, value: data.translation[match.key],
+          set: value => { data.translation[match.key] = value; sync(); }};
+      }
+      let parent = data.translation;
+      for (const key of path.slice(0, -1)) {
+        if (!parent || typeof parent !== 'object' || !Object.hasOwn(parent, key)) return {found: false};
+        parent = parent[key];
+      }
+      const key = path[path.length - 1];
+      if (!parent || typeof parent !== 'object' || !Object.hasOwn(parent, key)) return {found: false};
+      used.add(pointer(path));
+      return {found: true, value: parent[key], set: value => { parent[key] = value; sync(); }};
+    }
+    function current(path) {
+      let value = data.source;
+      for (const key of path) value = value && typeof value === 'object' ? value[key] : undefined;
+      return value;
+    }
+    function shared(value, key, path) {
+      if (value !== null && typeof value === 'object') {
+        const line = el('p');
+        const update = () => { line.textContent = name(String(key)) + ': ' + JSON.stringify(current(path)); };
+        sharedDisplays.push(update); update(); return line;
+      }
+      const label = el('label', name(String(key)));
+      const select = typeof value === 'boolean' || (key === 'type' && ['text', 'latex'].includes(value));
+      const control = el(select ? 'select' : 'textarea');
+      if (select) {
+        control.disabled = true;
+        (typeof value === 'boolean' ? [true, false] : ['text', 'latex']).forEach(v => {
+          const option = el('option', typeof v === 'boolean' ? (v ? labels.yes : labels.no) : v);
+          option.value = String(v); control.append(option);
+        });
+      } else { control.readOnly = true; control.rows = 2; }
+      control.setAttribute('aria-label', labels.shared + ' / ' + path.map(part => name(String(part))).join(' / '));
+      const update = () => { const v = current(path); control.value = v === undefined || v === null ? '' : String(v); };
+      sharedDisplays.push(update); update();
+      control.title = labels.shared;
+      label.append(control);
+      return label;
+    }
+    function row(left, right, path, leftActions = [], rightActions = [], common = false) {
+      const pair = el('div'); pair.className = 'qb-recovery__pair'; pair.dataset.pair = typeof path === 'string' ? path : pointer(path);
+      const cells = [el('div'), el('div')];
+      cells.forEach((cell, index) => {
+        cell.className = 'qb-recovery__cell' + (common && index === 1 ? ' qb-recovery__cell--shared' : '') + (leftActions.length || rightActions.length ? ' qb-recovery__cell--actions' : '');
+        cell.dataset.languageLabel = index ? root.dataset.targetLabel || labels.translation : root.dataset.sourceLabel || labels.source;
+        cell.lang = index ? root.dataset.targetLanguage || '' : root.dataset.sourceLanguage || '';
+        const body = el('div'); body.className = 'qb-recovery__field'; body.append(index ? right : left); cell.append(body);
+        if (leftActions.length || rightActions.length) {
+          const actions = el('div'); actions.className = 'qb-recovery__field-actions';
+          actions.append(...(index ? rightActions : leftActions)); cell.append(actions);
+        }
+        pair.append(cell);
+      });
+      if (common) { const note = el('small', labels.shared); note.className = 'qb-recovery__pair-note'; pair.append(note); }
+      return pair;
+    }
+    function translated(target, key, path, depth) {
+      const node = renderValue(target.value, key, target.set,
+        mapMode ? ['translation', target.key] : ['translation', ...path], depth);
+      // Human labels match the source. Raw JSON addresses remain in advanced JSON.
+      node.querySelectorAll('.qb-recovery__path').forEach(hint => hint.remove());
+      return node;
+    }
+    function leaf(value, key, set, path, depth) {
+      const left = renderValue(value, key, set, ['source', ...path], depth);
+      const target = lookup(path);
+      const parent = current(path.slice(0, -1));
+      const proseKeys = new Set(['title', 'text', 'instruction', 'explanation', 'author_comment', 'label', 'description', 'prompt', 'statement', 'meaning', 'definition', 'hint', 'caption']);
+      const missingProse = !target.found && typeof value === 'string' && /\p{L}/u.test(value) &&
+        (proseKeys.has(String(key)) || path.includes('accepted_answers')) && !(key === 'text' && parent?.type === 'latex');
+      let right;
+      if (target.found) right = translated(target, key, path, depth);
+      else if (missingProse) {
+        right = el('div'); right.append(el('p', labels.translationMissing));
+        if (mapMode) right.append(button(labels.addTranslation, () => { data.translation[pointer(path)] = ''; sync(); render(); }));
+      } else right = shared(value, key, path);
+      const actions = target.found && mapMode ? [button(labels.remove, () => { delete data.translation[target.key]; sync(); render(); })] : [];
+      return row(left, right, path, [], actions, !target.found && !missingProse);
+    }
+    function virtual(key) {
+      const target = lookup(key); if (!target.found) return null;
+      const source = el('p', labels.sourceMissing);
+      return row(source, translated(target, key, [], 0), key, [],
+        [button(labels.remove, () => { delete data.translation[target.key]; sync(); render(); })]);
+    }
+    function walk(value, key, set, path, depth = 0) {
+      if (depth > 30) throw new Error(labels.invalid);
+      const fixed = path.length === 1 && ['question_type', 'difficulty', 'max_score', 'learning_objective_ids'].includes(String(key));
+      if (value === null || typeof value !== 'object' || fixed) return leaf(value, key, set, path, depth);
+      const group = el('fieldset'); group.className = 'qb-recovery__paired-group'; group.dataset.sourcePath = pointer(path); group.append(el('legend', name(String(key))));
+      if (Array.isArray(value)) {
+        if (mapMode && path.length === 1 && key === 'text_segments') { const before = virtual('$prefix'); if (before) group.append(before); }
+        const other = !mapMode ? lookup(path) : {found: false};
+        value.forEach((child, index) => {
+          group.append(walk(child, String(index + 1), v => { value[index] = v; sync(); }, [...path, index], depth + 1));
+          const actions = el('div'); actions.className = 'qb-recovery__pair-actions';
+          const sourceActions = el('div'); sourceActions.append(button(labels.remove, () => { value.splice(index, 1); sync(); render(); })); actions.append(sourceActions);
+          const targetActions = el('div');
+          if (other.found && Array.isArray(other.value) && index < other.value.length) targetActions.append(button(labels.remove, () => { other.value.splice(index, 1); sync(); render(); }));
+          actions.append(targetActions); group.append(actions);
+        });
+        if (other.found && Array.isArray(other.value)) {
+          for (let i = value.length; i < other.value.length; i++) {
+            const target = other.value[i];
+            group.append(row(el('p', labels.sourceMissing), renderValue(target, String(i + 1), v => { other.value[i] = v; sync(); }, ['translation', ...path, i], depth + 1), [...path, i], [],
+              [button(labels.remove, () => { other.value.splice(i, 1); sync(); render(); })]));
+          }
+        }
+        const actions = el('div'); actions.className = 'qb-recovery__pair-actions';
+        const sourceActions = el('div'); sourceActions.append(button(labels.add, () => { if (value.length >= 100) return; value.push(value.length ? clone(value[value.length - 1]) : ''); sync(); render(); })); actions.append(sourceActions);
+        const targetActions = el('div');
+        if (other.found && Array.isArray(other.value)) targetActions.append(button(labels.add, () => { if (other.value.length >= 100) return; other.value.push(other.value.length ? clone(other.value[other.value.length - 1]) : ''); sync(); render(); }));
+        actions.append(targetActions); group.append(actions);
+        if (mapMode && path.length === 1 && key === 'text_segments') { const after = virtual('$suffix'); if (after) group.append(after); }
+      } else {
+        const entries = Object.entries(value);
+        if (!path.length) entries.sort(([a], [b]) => fieldRank(a) - fieldRank(b) || a.localeCompare(b, undefined, {numeric: true}));
+        entries.forEach(([childKey, child]) => {
+          if (!path.length && childKey === 'text' && Array.isArray(value.text_segments)) {
+            if (mapMode) mapEntries.filter(item => item.path === '/text' && typeof data.translation[item.key] === 'string').forEach(item => used.add(item.key));
+            return;
+          }
+          group.append(walk(child, childKey, v => { value[childKey] = v; sync(); }, [...path, childKey], depth + 1));
+        });
+        if (!mapMode) {
+          const other = path.length ? lookup(path) : {found: true, value: data.translation};
+          if (other.found && other.value && typeof other.value === 'object' && !Array.isArray(other.value)) {
+            Object.entries(other.value).forEach(([childKey, child]) => {
+              if (Object.hasOwn(value, childKey)) return;
+              group.append(row(el('p', labels.sourceMissing), renderValue(child, childKey, v => { other.value[childKey] = v; sync(); }, ['translation', ...path, childKey], depth + 1), [...path, childKey]));
+            });
+          }
+        }
+      }
+      return group;
+    }
+    const headings = el('div'); headings.className = 'qb-recovery__columns';
+    headings.append(el('h3', root.dataset.sourceLabel || labels.source), el('h3', root.dataset.targetLabel || labels.translation)); root.append(headings);
+    const body = walk(data.source, 'source', v => { data.source = v; sync(); }, []);
+    body.classList.add('qb-recovery__paired-root'); body.firstElementChild.hidden = true; root.append(body);
+    if (mapMode) {
+      const extras = mapEntries.filter(entry => !used.has(entry.key));
+      if (extras.length) {
+        const group = el('fieldset'); group.className = 'qb-recovery__paired-group'; group.append(el('legend', labels.extraTranslation));
+        extras.forEach(entry => {
+          const control = renderValue(data.translation[entry.key], entry.key, v => { data.translation[entry.key] = v; sync(); }, ['translation', entry.key]);
+          group.append(row(el('p', labels.sourceMissing), control, entry.key, [],
+            [button(labels.remove, () => { delete data.translation[entry.key]; sync(); render(); })]));
+        }); root.append(group);
+      }
+    }
+  }
   function render() {
     renderPreview();
     root.replaceChildren();
-    root.append(renderValue(data.source, 'source', v => { data.source = v; sync(); }, ['source']));
-    if(!Object.hasOwn(data,'translation')) root.firstElementChild.style.gridColumn='1 / -1';
-    if(Object.hasOwn(data,'translation')) root.append(renderValue(data.translation, 'translation', v => { data.translation = v; sync(); }, ['translation']));
+    sharedDisplays = [];
+    root.classList.remove('qb-recovery__aligned');
+    if (data.source && typeof data.source === 'object' && !Array.isArray(data.source) &&
+        data.translation && typeof data.translation === 'object' && !Array.isArray(data.translation)) {
+      renderAligned();
+    } else {
+      root.append(renderValue(data.source, 'source', v => { data.source = v; sync(); }, ['source']));
+      if(!Object.hasOwn(data,'translation')) root.firstElementChild.style.gridColumn='1 / -1';
+      if(Object.hasOwn(data,'translation')) root.append(renderValue(data.translation, 'translation', v => { data.translation = v; sync(); }, ['translation']));
+    }
   }
   document.getElementById('qb-recovery-apply').addEventListener('click', () => {
     const error = document.getElementById('qb-recovery-json-error');

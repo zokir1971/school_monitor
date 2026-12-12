@@ -178,6 +178,9 @@ for rounded results. Preserve numeric/formula tokens and precision in translatio
         target = target_language(request.language)
         sections.append('''BILINGUAL INLINE PROSE: write the source in SOURCE and its identical
 translation in TARGET. Add "translation":{"language":"TARGET_CODE","mode":"inline_v1"}.
+This translation marker belongs ONLY at the top level of the response, beside
+"questions" and "warnings". NEVER put translation.language or translation.mode
+inside an individual question. The one root marker applies to ALL cards.
 Produce technical structure only once. At EACH human prose field use
 {"source":"source-language prose","translation":"target-language prose"}.
 Example: {"type":"text","text":{"source":"Берілген: ","translation":"Дано: "}}.

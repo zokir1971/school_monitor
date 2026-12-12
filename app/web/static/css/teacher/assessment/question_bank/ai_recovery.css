@@ -27,3 +27,34 @@
 .qb-recovery__preview-item {padding:10px 0;border-top:1px solid #f1f5f9}
 .qb-recovery__preview-item strong {display:block;font-size:13px;color:#667085;margin-bottom:4px}
 .qb-recovery__preview math-field {display:inline-block;vertical-align:middle;border:0;background:transparent;padding:0 3px;min-width:0;pointer-events:none}
+
+/* A shared row layout keeps every source field beside its translation. */
+#qb-recovery-editor.qb-recovery__aligned {display:block}
+.qb-recovery__columns,.qb-recovery__pair,.qb-recovery__pair-actions {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.qb-recovery__columns {margin-bottom:12px}
+.qb-recovery__columns h3 {margin:0;padding:12px;background:#eff6ff;border:1px solid #dbeafe;border-radius:8px;font-size:16px;overflow-wrap:anywhere}
+.qb-recovery fieldset.qb-recovery__paired-root {border:0;padding:0;background:transparent}
+.qb-recovery fieldset.qb-recovery__paired-group {margin:12px 0;padding:12px;background:#fff}
+.qb-recovery__pair {margin:10px 0;align-items:stretch}
+.qb-recovery__cell {min-width:0;padding:10px;border:1px solid #e2e8f0;border-radius:8px;display:flex;flex-direction:column;background:#fff;position:relative}
+.qb-recovery__field {display:flex;flex-direction:column;flex:1;min-width:0}
+.qb-recovery__field > label {display:flex;flex-direction:column;flex:1;margin:0}
+.qb-recovery__field textarea {flex:1 0 auto;margin-bottom:0}
+.qb-recovery__field small {color:#667085;font-size:12px;margin-top:5px}
+.qb-recovery__cell--shared {background:#f8fafc}
+.qb-recovery__cell--shared textarea {background:#f1f5f9;color:#475467}
+.qb-recovery__field-actions {position:absolute;top:6px;right:8px}
+.qb-recovery__field-actions button {margin:0!important;padding:3px 8px!important;font-size:12px}
+.qb-recovery__cell--actions .qb-recovery__label-text {min-height:28px;padding-right:80px}
+.qb-recovery__pair-actions {margin:4px 0 12px}
+.qb-recovery__pair-note {grid-column:1 / -1;color:#667085;font-size:12px;margin-top:-14px}
+@media(max-width:800px) {
+ .qb-recovery__columns {display:none}
+ .qb-recovery__pair {grid-template-columns:minmax(0,1fr);gap:8px;margin:14px 0}
+ .qb-recovery__cell::before {content:attr(data-language-label);display:block;color:#475467;font-size:12px;font-weight:600;margin-bottom:6px}
+ .qb-recovery__cell--shared {display:none}
+ .qb-recovery fieldset.qb-recovery__paired-group {padding:8px}
+ .qb-recovery__pair-actions {gap:8px}
+}
+
+.qb-recovery__cell--shared select:disabled,.qb-recovery__field textarea:disabled {color:#475467;opacity:1;-webkit-text-fill-color:#475467}

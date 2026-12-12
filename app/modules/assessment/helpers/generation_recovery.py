@@ -68,7 +68,7 @@ def isolated(proposal, index, edited=None, request=None):
     request = request or restore_request(proposal['request'])
     if type(index) is not int or index < 0 or index >= request.question_count:
         raise ValueError('Задание отсутствует в исходном плане.')
-    raw = proposal['raw']
+    raw = expand_inline_response(proposal['raw']) if request.requires_bilingual else proposal['raw']
     question = deepcopy(raw['questions'][index])
     translation = raw['translation'] if request.requires_bilingual else {'questions':[None]*len(raw['questions']), 'language':request.language.value}
     key = 'text_maps' if 'text_maps' in translation else 'questions'
@@ -123,7 +123,9 @@ def slot_editor(proposal, index):
 
 def update_slot(proposal, index, edited):
     updated = deepcopy(proposal)
-    _, raw = isolated(proposal, index, edited)
+    if restore_request(proposal['request']).requires_bilingual:
+        updated['raw'] = expand_inline_response(updated['raw'])
+    _, raw = isolated(updated, index, edited)
     if 'translation' not in raw:
         updated['raw']['questions'][index] = raw['questions'][0]
         updated['revision'] += 1

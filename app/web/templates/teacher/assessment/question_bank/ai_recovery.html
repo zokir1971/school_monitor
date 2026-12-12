@@ -1,8 +1,9 @@
 {% from 'teacher/assessment/question_bank/components/task_language.html' import language_name with context %}
+{% from 'teacher/assessment/question_bank/components/variant_labels.html' import variant_text with context %}
 {% extends 'base.html' %}
 {% block title %}{{ _('Полученные задания AI') }}{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/ai_recovery.css') }}?v=167">
+<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/ai_recovery.css') }}?v=456">
 {% endblock %}
 {% block content %}
 <main class="qb-recovery">
@@ -15,11 +16,12 @@
   <nav class="qb-recovery__tabs" aria-label="{{ _('Задания') }}">
     {% for entry in cards %}
       <a href="{{ url_for('teacher_ai_recovery_page',token=run.token) }}?index={{ entry.index }}" {% if entry.index == card.index %}aria-current="page"{% endif %} data-sm-action="primary">
-        {{ _('Задание') }} {{ entry.index + 1 }} · {{ _('Сохранено') if entry.saved else _('Требует исправления') if entry.error else _('Проверьте содержание') }}
+        {{ variant_text('Вариант задания') }} {{ entry.index + 1 }} · {{ _('Сохранено') if entry.saved else _('Требует исправления') if entry.error else _('Проверьте содержание') }}
       </a>
     {% endfor %}
   </nav>
-  <h2>{{ _('Задание') }} {{ card.index + 1 }}</h2>
+  {% if cards|length > 1 %}<p class="qb-recovery__notice">{% if ui_language()=='ru' %}Вариантов в этом запросе: {{ cards|length }}. Переключайтесь между ними по вкладкам выше. Каждый вариант сохраняется отдельно.{% else %}Осы сұраудағы нұсқалар саны: {{ cards|length }}. Жоғарыдағы қойындылар арқылы ауысыңыз. Әр нұсқа бөлек сақталады.{% endif %}</p>{% endif %}
+  <h2>{{ variant_text('Вариант задания') }} {{ card.index + 1 }}</h2>
   {% if card.saved %}
     <p>{{ _('Задание уже сохранено в черновики.') }}</p>
     <a class="qb-recovery__button" href="{{ url_for('teacher_question_languages' if run.proposal.request.requires_bilingual|default(true) else 'teacher_question_bank_item_edit_page',item_id=card.saved) }}" data-sm-action="nav">{{ _('Открыть задание') }} #{{ card.saved }}</a>
@@ -34,7 +36,12 @@
     <form method="post" action="{{ url_for('teacher_ai_recovery_submit',token=run.token) }}" id="qb-recovery-form">
       <input type="hidden" name="index" value="{{ card.index }}">
       <input type="hidden" name="revision" value="{{ run.proposal.revision }}">
-      <div id="qb-recovery-editor"></div>
+      {% set source_language = run.proposal.request.language|default('kk') %}
+      {% set target_language = 'ru' if source_language == 'kk' else 'kk' %}
+      <div id="qb-recovery-editor"
+           data-source-language="{{ source_language }}" data-target-language="{{ target_language }}"
+           data-source-label="{{ _('Исходное задание') }} · {{ language_name(source_language) }}"
+           data-target-label="{{ _('Перевод текстов') }} · {{ language_name(target_language) }}"></div>
       <details><summary>{{ _('Расширенное редактирование структуры') }}</summary>
         <p>{{ _('JSON предназначен для сложных изменений структуры. После изменения нажмите «Применить структуру».') }}</p>
         <textarea name="editor_json" id="qb-recovery-json" rows="18" spellcheck="false">{{ card.editor|tojson(indent=2) }}</textarea>
@@ -65,9 +72,16 @@
       'question_type':_('Тип задания'), 'difficulty':_('Уровень'),
       'max_score':_('Максимальный балл'), 'learning_objective_ids':_('Учебные цели'),
       'add':_('Добавить элемент'), 'remove':_('Удалить'), 'yes':_('Да'), 'no':_('Нет'),
+      'translationMissing':('Перевод этого поля отсутствует' if ui_language()=='ru' else 'Бұл өрістің аудармасы жоқ'),
+      'addTranslation':('Добавить перевод' if ui_language()=='ru' else 'Аударма қосу'),
+      'shared':('Общее значение: задаётся в исходном задании' if ui_language()=='ru' else 'Ортақ мән: бастапқы тапсырмада беріледі'),
+      'sourceMissing':('Соответствующего поля в исходном задании нет' if ui_language()=='ru' else 'Бастапқы тапсырмада сәйкес өріс жоқ'),
+      'extraTranslation':('Дополнительные поля перевода' if ui_language()=='ru' else 'Аударманың қосымша өрістері'),
+      '$prefix':('Текст перед формулой' if ui_language()=='ru' else 'Формуланың алдындағы мәтін'),
+      '$suffix':('Текст после формулы' if ui_language()=='ru' else 'Формуладан кейінгі мәтін'),
       'invalid':_('Некорректная структура JSON.'), 'empty':_('Пустое значение')
     }|tojson }}</script>
-    <script src="{{ url_for('static',path='js/teacher/assessment/question_bank/ai_recovery.js') }}?v=436" defer></script>
+    <script src="{{ url_for('static',path='js/teacher/assessment/question_bank/ai_recovery.js') }}?v=456" defer></script>
   {% else %}
     <p>{{ _('Структура этого задания повреждена. Остальные задания доступны в списке выше.') }}</p>
     {% if card.error %}<p>{{ card.error }}</p>{% endif %}

@@ -1,16 +1,18 @@
 {% from 'teacher/assessment/question_bank/components/variant_labels.html' import count_label, variant_text with context %}
 {% macro render_weighted_grading(item) %}
 {% set g=item.grading_settings %}
+{% set label_language=qb_label_language|default(none) %}
+{% if not label_language and item.language is defined %}{% set label_language=item.language.value if item.language.value is defined else item.language %}{% endif %}
 {% set kind=item.question_type.value if item.question_type.value is defined else item.question_type %}
 <div class="qb-grading-list">
- <div class="qb-grading-row"><span>{{ count_label(kind) }}</span><strong>{{ g.element_count }}</strong></div>
+ <div class="qb-grading-row"><span>{{ count_label(kind, label_language) }}: </span> <strong>{{ g.criterion_points|length if g.get('criterion_points') else g.element_count }}</strong></div>
  {% if g.get('criterion_points') %}
- <div class="qb-grading-row"><span>{{ _('Баллы критериев через запятую') }}</span><strong>{{ g.criterion_points|join(', ') }}</strong></div>
- {% else %}<div class="qb-grading-row"><span>{{ variant_text('Баллов за правильный ответ') }}</span><strong>{{ g.points_per_element }}</strong></div>{% endif %}
- <div class="qb-grading-row"><span>{{ variant_text('Максимальный балл одного варианта') }}</span><strong>{{ item.max_score }}</strong></div>
- <div class="qb-grading-row"><span>{{ _('Қате немесе жауап берілмесе') }}</span><strong>0</strong></div>
+ <div class="qb-grading-row"><span>{{ variant_text('Баллы критериев через запятую', label_language) }}: </span> <strong>{{ g.criterion_points|join(', ') }}</strong></div>
+ {% else %}<div class="qb-grading-row"><span>{{ variant_text('Баллов за правильный ответ', label_language) }}: </span> <strong>{{ g.points_per_element }}</strong></div>{% endif %}
+ <div class="qb-grading-row"><span>{{ variant_text('Максимальный балл одного варианта', label_language) }}: </span> <strong>{{ item.max_score }}</strong></div>
+ <div class="qb-grading-row"><span>{{ variant_text('За ошибку или отсутствие ответа', label_language) }}: </span> <strong>0</strong></div>
 </div>
-{% if g.get('correct_option_count') %}<p>{{ variant_text('Правильных ответов из четырёх') }}: {{ g.correct_option_count }}. {{ _('Полный балл только за точный набор ответов, иначе 0.') }}</p>{% endif %}
+{% if g.get('correct_option_count') %}<p>{{ variant_text('Правильных ответов из четырёх', label_language) }}: {{ g.correct_option_count }}. {{ variant_text('Полный балл только за точный набор ответов, иначе 0.', label_language) }}</p>{% endif %}
 {% if (item.question_type.value if item.question_type.value is defined else item.question_type)=='number' %}
 {% for part in item.content.get('parts',[]) %}<div>{{ loop.index }}) ±{{ g.get('tolerances',{}).get(part.id,0) }}</div>{% endfor %}
 {% endif %}
