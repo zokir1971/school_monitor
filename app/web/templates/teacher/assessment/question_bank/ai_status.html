@@ -1,8 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ _('AI тапсырмасы') }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/ai_history.css') }}?v=462">
+{% endblock %}
 {% block content %}
 <div style="max-width:760px;margin:32px auto;padding:24px;border:1px solid #e2e8f0;border-radius:14px;background:#fff;font:15px/1.6 system-ui,-apple-system,'Segoe UI',Arial,sans-serif">
   <h1 style="font-size:24px">{{ _('AI тапсырмасы') }}</h1>
+  <nav class="qb-ai-run-nav"><a class="qb-ai-entry" href="{{ url_for('teacher_ai_runs_page') }}" data-sm-action="nav">{{ 'Мои наборы AI' if ui_language()=='ru' else 'Менің AI жинақтарым' }}</a></nav>
   {% if run.status == 'running' %}
     <p role="status">{{ _('Тапсырма дайындалуда. Бұл бетті жаңарту AI сұрауын қайталамайды.') }}</p>
     <p id="qb-ai-wait" hidden>{{ _('Күту ұзаққа созылды. Бетті жаңартып, тапсырмалар банкін тексеріңіз.') }}</p>
@@ -37,7 +41,7 @@
     </details>{% endif %}
     {% endif %}
   {% else %}<p>{{ _('Бұл сұрау әлі жіберілмеген.') }}</p>{% endif %}
-  <p><a href="{{ url_for('teacher_question_bank_ai_create_page') }}" data-sm-action="primary">{{ _('Жаңа тапсырма құру') }}</a> · <a href="{{ url_for('teacher_question_bank_page') }}" data-sm-action="nav">{{ _('Тапсырмалар банкі') }}</a></p>
+  <p><a href="{{ url_for('teacher_question_bank_ai_create_page') }}" data-sm-action="primary">{{ _('Жаңа тапсырма құру') }}</a> · <a href="{{ url_for('teacher_question_bank_items_page') }}" data-sm-action="nav">{{ _('Тапсырмалар банкі') }}</a></p>
 </div>
 {% if run.status == 'running' %}
 <script>

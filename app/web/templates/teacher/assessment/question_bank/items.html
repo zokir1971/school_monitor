@@ -6,6 +6,7 @@
 
 
 {% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/ai_history.css') }}?v=462">
 <link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/items_filters.css') }}?v=71">
 <style>
   .qb-page {
@@ -376,6 +377,7 @@
 
     <div class="qb-bank-heading">
       <h1>{{ _('Тапсырмалар банкі') }}</h1>
+      <a class="qb-ai-entry" href="{{ url_for('teacher_ai_runs_page') }}" data-sm-action="nav">{{ 'Мои наборы AI' if ui_language()=='ru' else 'Менің AI жинақтарым' }}</a>
       <a class="qb-bank-heading__back" href="{{ url_for('teacher_question_bank_page') }}" data-sm-action="nav" data-sm-back="true">
         {{ _('← Тапсырмалар конструкторына қайту') }}
       </a>

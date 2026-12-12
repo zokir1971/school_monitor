@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Мои наборы AI' if ui_language()=='ru' else 'Менің AI жинақтарым' }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/ai_history.css') }}?v=462">{% endblock %}
+{% block content %}
+<main class="qb-ai-history">
+  <header class="qb-ai-history__heading">
+    <div><h1>{{ 'Мои наборы AI' if ui_language()=='ru' else 'Менің AI жинақтарым' }}</h1>
+      <p>{{ 'Вернитесь к полученным ответам и сохраните оставшиеся варианты заданий.' if ui_language()=='ru' else 'Алынған жауаптарға оралып, тапсырмалардың қалған нұсқаларын сақтаңыз.' }}</p></div>
+    <a class="qb-ai-entry" href="{{ url_for('teacher_question_bank_items_page') }}" data-sm-action="nav">{{ 'Банк заданий' if ui_language()=='ru' else 'Тапсырмалар банкі' }}</a>
+  </header>
+  <p class="qb-ai-history__notice">{{ 'Открытие набора не отправляет новый запрос к AI. Сохранённые варианты уже находятся в банке заданий.' if ui_language()=='ru' else 'Жинақты ашу AI қызметіне жаңа сұрау жібермейді. Сақталған нұсқалар тапсырмалар банкінде бар.' }}</p>
+  <nav class="qb-ai-history__filters" aria-label="{{ 'Наборы AI' if ui_language()=='ru' else 'AI жинақтары' }}">
+    <a href="{{ url_for('teacher_ai_runs_page') }}?view=unfinished" {% if history.view=='unfinished' %}aria-current="page"{% endif %} data-sm-action="nav">{{ 'Незавершённые' if ui_language()=='ru' else 'Аяқталмаған' }}</a>
+    <a href="{{ url_for('teacher_ai_runs_page') }}?view=all" {% if history.view=='all' %}aria-current="page"{% endif %} data-sm-action="nav">{{ 'Все наборы' if ui_language()=='ru' else 'Барлық жинақтар' }}</a>
+  </nav>
+  {% for row in history.rows %}
+    <article class="qb-ai-history__card" data-run="{{ row.token }}">
+      <div class="qb-ai-history__card-heading">
+        <h2>{{ row.title or ('Набор заданий AI' if ui_language()=='ru' else 'AI тапсырмалар жинағы') }}</h2>
+        <span class="qb-ai-history__state qb-ai-history__state--{{ row.state }}">{% if row.state=='unfinished' %}{{ 'Остались несохранённые варианты' if ui_language()=='ru' else 'Сақталмаған нұсқалар бар' }}{% elif row.state=='saved' %}{{ 'Сохранено' if ui_language()=='ru' else 'Сақталды' }}{% elif row.state=='running' %}{{ 'Создаётся' if ui_language()=='ru' else 'Дайындалуда' }}{% else %}{{ 'Ответ с заданиями не получен' if ui_language()=='ru' else 'Тапсырмалар бар жауап алынбады' }}{% endif %}</span>
+      </div>
+      <p class="qb-ai-history__context">{{ (row.subject_name_ru or row.subject_name_kz or 'Предмет не указан') if ui_language()=='ru' else (row.subject_name_kz or row.subject_name_ru or 'Пән көрсетілмеген') }}{% if row.grade_level %} · {{ row.grade_level }} {{ 'класс' if ui_language()=='ru' else 'сынып' }}{% endif %}{% if row.quarter %} · {{ row.quarter }} {{ 'четверть' if ui_language()=='ru' else 'тоқсан' }}{% endif %}{% if row.language in ('kk','ru','en') %} · {{ 'Язык заданий' if ui_language()=='ru' else 'Тапсырма тілі' }}: {{ {'kk':'Қазақша','ru':'Русский','en':'English'}[row.language] }}{% endif %} · <time>{{ row.created_label }}</time></p>
+      {% if row.total_count %}<p class="qb-ai-history__progress">{{ 'Сохранено' if ui_language()=='ru' else 'Сақталды' }}: <strong>{{ row.saved_count }} / {{ row.total_count }}</strong>{% if row.state=='unfinished' %} · {{ 'Осталось' if ui_language()=='ru' else 'Қалды' }}: <strong>{{ row.remaining_count }}</strong>{% endif %}</p>{% endif %}
+      <div class="qb-ai-history__actions">
+        {% if row.can_recover %}
+          <a href="{{ url_for('teacher_ai_recovery_page',token=row.token) }}?index={{ row.continue_index if row.state=='unfinished' else 0 }}" data-sm-action="{{ 'primary' if row.state=='unfinished' else 'nav' }}">{{ ('Продолжить сохранение' if row.state=='unfinished' else 'Открыть набор') if ui_language()=='ru' else ('Сақтауды жалғастыру' if row.state=='unfinished' else 'Жинақты ашу') }}</a>
+        {% else %}
+          <a href="{{ url_for('teacher_question_bank_ai_status_page',token=row.token) }}" data-sm-action="nav">{{ 'Открыть результат' if ui_language()=='ru' else 'Нәтижені ашу' }}</a>
+        {% endif %}
+      </div>
+    </article>
+  {% else %}
+    <section class="qb-ai-history__empty"><h2>{% if history.page>1 %}{{ 'На этой странице наборов нет' if ui_language()=='ru' else 'Бұл бетте жинақтар жоқ' }}{% elif history.view=='unfinished' %}{{ 'Незавершённых наборов нет' if ui_language()=='ru' else 'Аяқталмаған жинақтар жоқ' }}{% else %}{{ 'Здесь появятся ваши ответы AI' if ui_language()=='ru' else 'Мұнда AI жауаптарыңыз көрсетіледі' }}{% endif %}</h2>
+      <p>{{ 'Сохранённые наборы доступны во вкладке «Все наборы», задания — в банке.' if ui_language()=='ru' else 'Сақталған жинақтар «Барлық жинақтар» қойындысында, ал тапсырмалар банкте қолжетімді.' }}</p>
+      <a href="{{ url_for('teacher_question_bank_items_page') }}" data-sm-action="nav">{{ 'Открыть банк заданий' if ui_language()=='ru' else 'Тапсырмалар банкін ашу' }}</a>
+    </section>
+  {% endfor %}
+  {% if history.has_previous or history.has_next %}<nav class="qb-ai-history__pagination" aria-label="{{ 'Страницы' if ui_language()=='ru' else 'Беттер' }}">
+    {% if history.has_previous %}<a href="{{ url_for('teacher_ai_runs_page') }}?view={{ history.view }}&page={{ history.page-1 }}" data-sm-action="nav">{{ 'Назад' if ui_language()=='ru' else 'Артқа' }}</a>{% endif %}
+    <span>{{ 'Страница' if ui_language()=='ru' else 'Бет' }} {{ history.page }}</span>
+    {% if history.has_next %}<a href="{{ url_for('teacher_ai_runs_page') }}?view={{ history.view }}&page={{ history.page+1 }}" data-sm-action="nav">{{ 'Далее' if ui_language()=='ru' else 'Келесі' }}</a>{% endif %}
+  </nav>{% endif %}
+</main>
+{% endblock %}

@@ -220,6 +220,21 @@ async def run_row(token, user):
         raise HTTPException(404, str(exc)) from exc
 
 
+@router.get('/ai/runs', response_class=HTMLResponse, name='teacher_ai_runs_page')
+async def ai_runs(request: Request, view: str = 'unfinished', page: int = 1,
+                  user: User = Depends(require_teacher_workspace)):
+    from app.modules.assessment.services.teacher_ai_history_service import TeacherAIHistoryService
+    try:
+        async with async_session_maker() as db:
+            history = await TeacherAIHistoryService.list(db,user_id=user.id,view=view,page=page)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc)) from exc
+    response = render(templates,request,'teacher/assessment/question_bank/ai_history.html',
+                      {'user':user,'history':history})
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @router.get('/ai/runs/{token}', response_class=HTMLResponse, name='teacher_question_bank_ai_status_page')
 async def ai_status(request: Request, token: str, user: User = Depends(require_teacher_workspace)):
     row = await run_row(token, user)
@@ -273,12 +288,8 @@ async def ai_recovery_submit(request: Request, token: str, index: int = Form(...
         raise HTTPException(409, str(exc)) from exc
     except (ValueError, TypeError, KeyError, IndexError) as exc:
         raise HTTPException(400, str(exc)) from exc
-    if item_id is not None:
-        from app.modules.assessment.repositories.question_bank_repo import QuestionBankRepo
-        async with async_session_maker() as db:
-            item=await QuestionBankRepo.get_aggregate_by_id(db,item_id=item_id)
-            destination='teacher_question_languages' if item and item.requires_bilingual else 'teacher_question_bank_item_edit_page'
-        return RedirectResponse(str(request.url_for(destination,item_id=item_id)),status_code=303)
+    # Keep the teacher in the set after a successful save; the saved card
+    # links to its draft and the next unsaved card. No duplicate creation.
     return RedirectResponse(str(request.url_for('teacher_ai_recovery_page',token=token))+f'?index={index}',status_code=303)
 
 

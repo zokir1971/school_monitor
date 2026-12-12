@@ -3,13 +3,15 @@
 {% extends 'base.html' %}
 {% block title %}{{ _('Полученные задания AI') }}{% endblock %}
 {% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/ai_history.css') }}?v=462">
 <link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/ai_recovery.css') }}?v=461">
 {% endblock %}
 {% block content %}
 <main class="qb-recovery">
   <header class="qb-recovery__heading">
     <h1>{{ _('Полученные задания AI') }}</h1>
-    <a class="qb-recovery__button" href="{{ url_for('teacher_question_bank_page') }}" data-sm-action="nav">{{ _('Тапсырмалар банкі') }}</a>
+    <a class="qb-ai-entry" href="{{ url_for('teacher_ai_runs_page') }}" data-sm-action="nav">{{ 'Мои наборы AI' if ui_language()=='ru' else 'Менің AI жинақтарым' }}</a>
+    <a class="qb-recovery__button" href="{{ url_for('teacher_question_bank_items_page') }}" data-sm-action="nav">{{ _('Тапсырмалар банкі') }}</a>
   </header>
   <p>{{ _('Повторный запрос к AI не выполняется. Исправления сохраняются при проверке. В банк попадают только задания, прошедшие проверку.') }}</p>
   <p>{{ _('Техническая проверка не подтверждает правильность вычислений. Проверьте условие, ответы и объяснение перед сохранением.') }}</p>
@@ -21,9 +23,15 @@
     {% endfor %}
   </nav>
   {% if cards|length > 1 %}<p class="qb-recovery__notice">{% if ui_language()=='ru' %}Вариантов в этом запросе: {{ cards|length }}. Переключайтесь между ними по вкладкам выше. Каждый вариант сохраняется отдельно.{% else %}Осы сұраудағы нұсқалар саны: {{ cards|length }}. Жоғарыдағы қойындылар арқылы ауысыңыз. Әр нұсқа бөлек сақталады.{% endif %}</p>{% endif %}
+  {% set progress = namespace(saved=0,next_index=none) %}
+  {% for entry in cards %}{% if entry.saved %}{% set progress.saved=progress.saved+1 %}{% elif progress.next_index is none %}{% set progress.next_index=entry.index %}{% endif %}{% endfor %}
+  <p class="qb-ai-set-progress">{{ 'Сохранено' if ui_language()=='ru' else 'Сақталды' }}: <strong>{{ progress.saved }} / {{ cards|length }}</strong> · {{ 'Осталось' if ui_language()=='ru' else 'Қалды' }}: <strong>{{ cards|length-progress.saved }}</strong></p>
   <h2>{{ variant_text('Вариант задания') }} {{ card.index + 1 }}</h2>
   {% if card.saved %}
     <p>{{ _('Задание уже сохранено в черновики.') }}</p>
+    {% if progress.next_index is not none %}<nav class="qb-ai-run-nav"><a href="{{ url_for('teacher_ai_recovery_page',token=run.token) }}?index={{ progress.next_index }}" data-sm-action="primary">{{ 'Продолжить: вариант' if ui_language()=='ru' else 'Жалғастыру: нұсқа' }} {{ progress.next_index+1 }}</a></nav>
+    {% else %}<p class="qb-recovery__notice">{{ 'Все варианты сохранены. Задания доступны в банке.' if ui_language()=='ru' else 'Барлық нұсқалар сақталды. Тапсырмалар банкте қолжетімді.' }}</p>{% endif %}
+
     <a class="qb-recovery__button" href="{{ url_for('teacher_question_languages' if run.proposal.request.requires_bilingual|default(true) else 'teacher_question_bank_item_edit_page',item_id=card.saved) }}" data-sm-action="nav">{{ _('Открыть задание') }} #{{ card.saved }}</a>
   {% elif card.editor %}
     {% if card.error %}<div class="qb-recovery__error" id="qb-recovery-error" role="alert">{% if 'Conflicting plain and segmented statement translations.' in card.error %}{{ 'AI вернул два разных перевода одного условия. Сравните их в блоке ниже и выберите подходящий перевод, затем сохраните исправления и проверьте задание.' if ui_language()=='ru' else 'AI бір тапсырма шартының екі түрлі аудармасын берді. Төмендегі бөлімде оларды салыстырып, сәйкес аударманы таңдаңыз. Содан кейін түзетулерді сақтап, тапсырманы тексеріңіз.' }}{% elif 'Перевод должен сохранять числа и формулы' in card.error %}{{ 'В переводе отличаются числа или формулы исходного задания. Перейдите к отмеченному полю и сравните обе версии.' if ui_language()=='ru' else 'Аудармадағы сандар немесе формулалар бастапқы тапсырмамен сәйкес емес. Белгіленген өріске өтіп, екі нұсқаны салыстырыңыз.' }}{% else %}{{ _('Ошибка проверки') }}: {{ card.error }}{% endif %}

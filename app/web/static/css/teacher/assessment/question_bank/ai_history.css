@@ -1,0 +1,21 @@
+.qb-ai-history {box-sizing:border-box;width:100%;min-width:0;max-width:1280px;margin:0 auto;padding:24px 16px 48px}
+.qb-ai-history__heading,.qb-ai-history__card-heading {display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.qb-ai-history__heading h1 {margin:0 0 10px;font-size:28px}
+.qb-ai-history__heading p {margin:0;line-height:1.6}
+.qb-ai-history__heading>div {flex:1;min-width:200px}
+.qb-ai-history__notice,.qb-ai-set-progress {padding:12px 16px;border:1px solid #dbeafe;border-radius:10px;background:#eff6ff;line-height:1.6}
+.qb-ai-history__filters,.qb-ai-history__pagination,.qb-ai-run-nav,.qb-ai-history__actions {display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0}
+.qb-ai-history__card,.qb-ai-history__empty {padding:20px;margin:16px 0;border:1px solid #dce4ef;border-radius:12px;background:#fff;min-width:0;overflow-wrap:anywhere}
+.qb-ai-history__card h2,.qb-ai-history__empty h2 {margin:0;font-size:18px;line-height:1.5}
+.qb-ai-history__card h2 {flex:1;min-width:180px}
+.qb-ai-history__context {color:#475467;font-size:14px;line-height:1.6}
+.qb-ai-history__progress {font-size:16px}
+.qb-ai-history__state {padding:5px 10px;border-radius:8px;font-size:13px;background:#f1f5f9;max-width:100%;box-sizing:border-box}
+.qb-ai-history__state--unfinished {background:#fffbeb;color:#92400e}
+.qb-ai-history__state--saved {background:#ecfdf3;color:#166534}
+.qb-ai-history__state--failed {background:#fff1f2;color:#991b1b}
+.qb-ai-history__state--running {background:#eff6ff;color:#1d4ed8}
+.qb-ai-history__pagination {justify-content:space-between}
+.qb-ai-entry {display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;text-decoration:none;color:#1d4ed8;font-weight:600}
+html body .qb-ai-history [data-sm-action],html body .qb-ai-entry[data-sm-action],html body .qb-ai-run-nav [data-sm-action] {box-sizing:border-box!important;min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important}
+@media(max-width:600px){.qb-ai-history__card,.qb-ai-history__empty {padding:14px}.qb-ai-history__heading h1 {font-size:24px}.qb-ai-history__card h2 {min-width:0;flex-basis:100%}}

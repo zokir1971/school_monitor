@@ -6,6 +6,7 @@
 
 
 {% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/ai_history.css') }}?v=462">
 <style>
   .question-bank-page {
     max-width: 1280px;
@@ -258,6 +259,12 @@
     </h2>
 
     <div class="question-bank-grid">
+      <a class="question-bank-card" href="{{ url_for('teacher_ai_runs_page') }}">
+        <div class="question-bank-card__top"><div class="question-bank-card__icon">🗂️</div></div>
+        <h3 class="question-bank-card__title">{{ 'Мои наборы AI' if ui_language()=='ru' else 'Менің AI жинақтарым' }}</h3>
+        <p class="question-bank-card__description">{{ 'Вернуться к полученным ответам AI и сохранить оставшиеся варианты.' if ui_language()=='ru' else 'Алынған AI жауаптарына оралып, қалған нұсқаларды сақтау.' }}</p>
+      </a>
+
 
       <a class="question-bank-card" href="{{ url_for('teacher_question_bank_item_create_page') }}">
         <div class="question-bank-card__top">
