@@ -70,3 +70,8 @@
 @media(max-width:800px) {.qb-recovery__statement-choices {grid-template-columns:minmax(0,1fr)}}
 html body .qb-recovery .qb-recovery__statement-choice button[data-sm-action] {min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important}
 html body .qb-recovery .qb-recovery__tabs a[data-sm-action] {min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important}
+
+.qb-recovery__error-target {scroll-margin-top:130px;outline:3px solid #dc2626!important;outline-offset:3px}
+.qb-recovery__field-error {grid-column:1 / -1;margin:10px 0 0;color:#991b1b;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.qb-recovery__error [hidden] {display:none!important}
+html body .qb-recovery #qb-recovery-jump[data-sm-action] {min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important}

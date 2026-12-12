@@ -123,7 +123,8 @@ def compile_presentation(rows, language):
                 else:c=control('text',['gaps',s['gap_id']])
                 block(c=[c])
         public.append(q)
-    return public, dict(items=private,specs=specs)
+    from .bilingual_question_contract import localize_boolean_math
+    return localize_boolean_math(public, language), dict(items=private,specs=specs)
 
 
 def validate_responses(raw, specs):

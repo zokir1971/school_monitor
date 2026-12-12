@@ -193,6 +193,9 @@ Omit duplicate plain text when text_segments exists; the server derives fallback
 If a plain text fallback is included alongside one text segment, copy BOTH its
 source and translation exactly from that segment. Never generate alternative
 wording for duplicate representations of the same statement.
+For logic formulas use canonical true/false truth literals rather than translated
+prose inside latex. Keep the formula structure shared; the application displays
+equivalent truth-value names in the selected task language.
 Translate EVERY human field naturally, preserving mathematical and numeric tokens.
 '''.replace('SOURCE', language).replace('TARGET_CODE', target).replace(
             'TARGET', {'kk': 'Kazakh', 'ru': 'Russian'}[target]))

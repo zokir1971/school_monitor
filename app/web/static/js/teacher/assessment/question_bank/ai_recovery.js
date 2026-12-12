@@ -11,6 +11,7 @@
   const el = (tag, text) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node; };
   let sharedDisplays = [];
   let updateStatementConflict = () => {};
+  let refreshErrorNavigation = () => {};
   const sync = () => { if (!raw.validationMessage) raw.value = JSON.stringify(data, null, 2); sharedDisplays.forEach(update => update()); renderPreview(); updateStatementConflict(); };
   const clone = value => JSON.parse(JSON.stringify(value));
   const button = (text, action) => { const node = el('button', text); node.type = 'button'; node.addEventListener('click', action); return node; };
@@ -74,6 +75,7 @@
       });
     }
     if (fixed) control.disabled = true;
+    control.dataset.editorPath = '/' + path.map(part => String(part).replace(/~/g, '~0').replace(/\//g, '~1')).join('/');
     control.setAttribute('aria-label', path.map(part => name(String(part))).join(' / '));
     label.append(control);
     if (String(key).startsWith('/')) {
@@ -216,6 +218,17 @@
       for (const key of path) value = value && typeof value === 'object' ? value[key] : undefined;
       return value;
     }
+    function localizedMathValue(path, value) {
+      if (path[path.length - 1] !== 'text' || current(path.slice(0, -1))?.type !== 'latex' || typeof value !== 'string') return value;
+      const names = {ru: {true: 'истина', false: 'ложь'}, kk: {true: 'ақиқат', false: 'жалған'}, en: {true: 'true', false: 'false'}}[root.dataset.targetLanguage];
+      if (!names) return value;
+      const meanings = {ақиқат: 'true', истина: 'true', true: 'true', жалған: 'false', ложь: 'false', false: 'false'};
+      return value.replace(/(^|[^\p{L}\p{N}_\\])(ақиқат|жалған|истина|ложь|true|false)(?![\p{L}\p{N}_])/giu,
+        (match, prefix, word) => prefix + names[meanings[word.toLowerCase()]]);
+    }
+    function sharedNote(path) {
+      return Array.isArray(path) && localizedMathValue(path, current(path)) !== current(path) ? labels.sharedBooleanMath : labels.shared;
+    }
     function shared(value, key, path) {
       if (value !== null && typeof value === 'object') {
         const line = el('p');
@@ -233,9 +246,9 @@
         });
       } else { control.readOnly = true; control.rows = 2; }
       control.setAttribute('aria-label', labels.shared + ' / ' + path.map(part => name(String(part))).join(' / '));
-      const update = () => { const v = current(path); control.value = v === undefined || v === null ? '' : String(v); };
+      const update = () => { const v = current(path); control.value = v === undefined || v === null ? '' : String(localizedMathValue(path, v)); };
       sharedDisplays.push(update); update();
-      control.title = labels.shared;
+      control.title = sharedNote(path);
       label.append(control);
       return label;
     }
@@ -253,7 +266,7 @@
         }
         pair.append(cell);
       });
-      if (common) { const note = el('small', labels.shared); note.className = 'qb-recovery__pair-note'; pair.append(note); }
+      if (common) { const note = el('small'); const updateNote = () => { note.textContent = sharedNote(path); }; sharedDisplays.push(updateNote); updateNote(); note.className = 'qb-recovery__pair-note'; pair.append(note); }
       return pair;
     }
     function translated(target, key, path, depth) {
@@ -365,6 +378,7 @@
       if(!Object.hasOwn(data,'translation')) root.firstElementChild.style.gridColumn='1 / -1';
       if(Object.hasOwn(data,'translation')) root.append(renderValue(data.translation, 'translation', v => { data.translation = v; sync(); }, ['translation']));
     }
+    refreshErrorNavigation();
   }
   document.getElementById('qb-recovery-apply').addEventListener('click', () => {
     const error = document.getElementById('qb-recovery-json-error');
@@ -378,5 +392,103 @@
   // Keep unapplied advanced edits visible rather than silently overwriting them.
   raw.addEventListener('input', () => raw.setCustomValidity(labels.invalid));
   form.addEventListener('submit', () => { if (!raw.validationMessage) sync(); });
+  // Error messages contain field addresses, not executable selectors/paths.
+  // Resolve only known address syntaxes against controls already in this editor.
+  const errorMessage = typeof labels.validationError === 'string' ? labels.validationError : '';
+  const errorBox = document.getElementById('qb-recovery-error');
+  const jumpButton = document.getElementById('qb-recovery-jump');
+  const locationHint = document.getElementById('qb-recovery-error-location');
+  let errorDestination = null;
+  function errorAddress(message) {
+    if (message.includes('Conflicting plain and segmented statement translations.')) return {kind: 'statement', side: 'translation'};
+    const isTranslation = /Bilingual question|Перевод|translation|translated|Protected field changed|Unknown translation field/i.test(message);
+    let address = message.match(/(?:Поле:\s*|(?:Missing translated text field|Protected field changed|Unknown translation field|Conflicting translation field aliases):\s*)([A-Za-z0-9_.$\[\]\/~:-]+)/)?.[1];
+    if (!address) address = message.match(/questions\[[0-9]+\]\.([A-Za-z_][A-Za-z0-9_.\[\]]*)/)?.[1];
+    if (!address || address.length > 400) return {kind: 'editor'};
+    address = address.replace(/\.$/, '');
+    let parts;
+    if (address.startsWith('/')) {
+      parts = address.slice(1).split('/').map(part => part.replace(/~1/g, '/').replace(/~0/g, '~'));
+    } else {
+      address = address.replace(/^\$\./, '');
+      if (!/^[A-Za-z_][A-Za-z_0-9]*(?:(?:\.[A-Za-z_0-9]+)|(?:\[[0-9]+\]))*$/.test(address)) return {kind: 'editor'};
+      parts = address.match(/[A-Za-z_][A-Za-z_0-9]*|[0-9]+/g);
+    }
+    if (!parts?.length || parts.some(part => !part || part.length > 100)) return {kind: 'editor'};
+    const path = '/' + parts.map(part => part.replace(/~/g, '~0').replace(/\//g, '~1')).join('/');
+    const fieldLabel = parts.map(part => /^\d+$/.test(part) ? String(Number(part) + 1) : labels[part] || part).join(' / ');
+    return {kind: 'field', path, fieldLabel, side: isTranslation ? 'translation' : 'source'};
+  }
+  const parsedError = errorMessage ? errorAddress(errorMessage) : null;
+  const errorControls = container => [...container.querySelectorAll('textarea,select,input:not([type=hidden]),button')]
+    .filter(control => !control.disabled && !control.readOnly && !control.closest('[hidden]'));
+  function clearErrorMarks() {
+    root.classList.remove('qb-recovery__error-target');
+    root.querySelectorAll('.qb-recovery__error-target').forEach(node => node.classList.remove('qb-recovery__error-target'));
+    root.querySelectorAll('[data-qb-invalid]').forEach(control => {
+      if (control.dataset.qbInvalid === 'added') control.removeAttribute('aria-invalid');
+      const described = (control.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== 'qb-recovery-field-error');
+      if (described.length) control.setAttribute('aria-describedby', described.join(' ')); else control.removeAttribute('aria-describedby');
+      delete control.dataset.qbInvalid;
+    });
+    document.getElementById('qb-recovery-field-error')?.remove();
+  }
+  function resolveErrorDestination() {
+    if (!parsedError) return null;
+    if (parsedError.kind === 'statement') {
+      const panel = root.querySelector('.qb-recovery__statement-conflict:not([hidden])');
+      if (panel) return {element: panel, control: errorControls(panel)[0], label: labels.statementConflictTitle};
+    }
+    if (parsedError.kind === 'field') {
+      const pairs = [...root.querySelectorAll('[data-pair]')];
+      let row = pairs.find(node => node.dataset.pair === parsedError.path);
+      if (!row && parsedError.path === '/text') row = pairs.find(node => node.dataset.pair.startsWith('/text_segments/'));
+      if (!row) row = pairs.find(node => node.dataset.pair.startsWith(parsedError.path + '/'));
+      if (row) {
+        const cells = [...row.children].filter(node => node.classList.contains('qb-recovery__cell'));
+        const cell = cells[parsedError.side === 'translation' ? 1 : 0] || row;
+        return {element: cell, control: errorControls(cell)[0], label: parsedError.fieldLabel};
+      }
+      const path = '/' + parsedError.side + parsedError.path;
+      const control = [...root.querySelectorAll('[data-editor-path]')].find(node => node.dataset.editorPath === path);
+      if (control) return {element: control.closest('label') || control, control, label: parsedError.fieldLabel};
+      const group = [...root.querySelectorAll('[data-source-path]')].find(node => node.dataset.sourcePath === parsedError.path);
+      if (group) return {element: group, control: errorControls(group)[0], label: parsedError.fieldLabel};
+    }
+    return {element: root, control: null, label: null};
+  }
+  function jumpToError() {
+    errorDestination = resolveErrorDestination();
+    if (!errorDestination) return;
+    const {element, control} = errorDestination;
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) if (parent.tagName === 'DETAILS') parent.open = true;
+    element.classList.add('qb-recovery__error-target');
+    if (control) control.focus({preventScroll: true});
+    else { element.tabIndex = -1; element.focus({preventScroll: true}); }
+    (control || element).scrollIntoView({block: 'center', behavior: 'auto'});
+  }
+  refreshErrorNavigation = () => {
+    clearErrorMarks(); errorDestination = resolveErrorDestination();
+    if (!errorBox || !jumpButton || !errorDestination) return;
+    jumpButton.hidden = false;
+    jumpButton.textContent = errorDestination.label ? labels.jumpToError + ': ' + errorDestination.label : labels.jumpToEditor;
+    locationHint.hidden = false;
+    locationHint.textContent = errorDestination.label ? labels.errorField + ': ' + errorDestination.label : labels.errorFieldUnknown;
+    if (errorDestination.label) {
+      errorDestination.element.classList.add('qb-recovery__error-target');
+      const hint = el('p', errorMessage.includes('Перевод должен сохранять числа и формулы') ? labels.compareNumbersAndFormulas : labels.errorHere);
+      hint.id = 'qb-recovery-field-error'; hint.className = 'qb-recovery__field-error';
+      (errorDestination.element.closest('.qb-recovery__pair') || errorDestination.element).append(hint);
+      const control = errorDestination.control;
+      if (control) {
+        control.dataset.qbInvalid = control.hasAttribute('aria-invalid') ? 'existing' : 'added';
+        control.setAttribute('aria-invalid', 'true');
+        control.setAttribute('aria-describedby', [...new Set((control.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean).concat(hint.id))].join(' '));
+      }
+    }
+  };
+  jumpButton?.addEventListener('click', jumpToError);
   render();
+  // One automatic jump on page load; typing/structural edits never steal focus.
+  if (errorMessage && errorDestination?.label) requestAnimationFrame(() => requestAnimationFrame(jumpToError));
 })();

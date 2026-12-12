@@ -75,6 +75,74 @@ def get_value(payload,path):
     for key in path:payload=payload[key]
     return payload
 
+# Truth-value names are language data in inline explanatory formulas. Keep
+# operators, delimiters and all other formula text exact. Rich latex fields
+# allow only these equivalent truth names; source records/fingerprints stay exact.
+_BOOLEAN_FORMULA_WORD = re.compile(r'(?<![\w\\])(ақиқат|жалған|истина|ложь|true|false)(?!\w)', re.IGNORECASE)
+_BOOLEAN_FORMULA_VALUES = {'ақиқат': True, 'истина': True, 'true': True,
+                           'жалған': False, 'ложь': False, 'false': False}
+
+
+def _inline_formula_signature(formula):
+    tokens = []
+    start = 0
+    for match in _BOOLEAN_FORMULA_WORD.finditer(formula):
+        tokens.append(('literal', formula[start:match.start()]))
+        tokens.append(('boolean', _BOOLEAN_FORMULA_VALUES[match.group().casefold()]))
+        start = match.end()
+    tokens.append(('literal', formula[start:]))
+    return tuple(tokens)
+
+
+def _inline_formulas(text):
+    return [_inline_formula_signature(formula)
+            for formula in re.findall(r'\$[^$]+\$|\\\([^)]*\\\)', text)]
+
+
+def localize_boolean_latex(formula, language):
+    """Only unambiguous, whole truth-value words; never rename variables/macros."""
+    words = {'ru': {True: 'истина', False: 'ложь'},
+             'kk': {True: 'ақиқат', False: 'жалған'},
+             'en': {True: 'true', False: 'false'}}.get(code(language))
+    if words is None or not isinstance(formula, str):
+        return formula
+    return _BOOLEAN_FORMULA_WORD.sub(lambda match: words[_BOOLEAN_FORMULA_VALUES[match.group().casefold()]], formula)
+
+
+def localize_boolean_math(payload, language):
+    """Pure projection of math truth literals into one language, not free translation."""
+    def walk(node):
+        if isinstance(node, dict):
+            result = {key: deepcopy(value) if key in ('answer_key','grading_settings','_bank_source') else walk(value) for key, value in node.items()}
+            if node.get('type') == 'latex' and isinstance(node.get('text'), str):
+                result['text'] = localize_boolean_latex(node['text'], language)
+            # Keep an existing derived plain fallback consistent with its rich
+            # statement, without replacing an independently authored fallback.
+            original_segments, translated_segments = node.get('text_segments'), result.get('text_segments')
+            if isinstance(original_segments, list) and original_segments and original_segments != translated_segments:
+                def projection(parts):
+                    return ''.join('[Сурет]' if part.get('type') == 'image' else part.get('text', '') for part in parts).strip()
+                if all(isinstance(part, dict) and part.get('type') in ('text','latex','image') for part in original_segments):
+                    if node.get('text') == projection(original_segments):
+                        result['text'] = projection(translated_segments)
+            return result
+        if isinstance(node, list):
+            return [walk(value) for value in node]
+        return node
+    return walk(payload)
+
+
+def _math_contract_comparison(payload):
+    if isinstance(payload, dict):
+        result = {key: deepcopy(value) if key in ('answer_key','grading_settings','_bank_source') else _math_contract_comparison(value) for key, value in payload.items()}
+        if payload.get('type') == 'latex' and isinstance(payload.get('text'), str):
+            result['text'] = _inline_formula_signature(payload['text'])
+        return result
+    if isinstance(payload, list):
+        return [_math_contract_comparison(value) for value in payload]
+    return payload
+
+
 def make_variant(source,question_type,values):
     source=statement_slots(source)
     fields=translation_fields(source,question_type);expected={f'f{i}' for i in range(len(fields))}
@@ -95,7 +163,7 @@ def make_variant(source,question_type,values):
         if not isinstance(value,str) or (not value.strip() and not optional_text):raise ValueError('Заполните все поля перевода.')
         if len(value)>max(20000,len(original)*5):raise ValueError('Перевод превышает допустимый размер.')
         numeric=lambda text:sorted(token.replace(',','.') for token in re.findall(r"[−-]?\d+(?:[.,]\d+)?",text.replace('−','-')))
-        latex=lambda text:re.findall(r'\$[^$]+\$|\\\([^)]*\\\)',text)
+        latex = _inline_formulas
         # The editor projects protected rich tokens into plain text without
         # LaTeX delimiters. Validate those tokens in their segments, not twice
         # through a differently formatted plain-text fallback.
@@ -119,7 +187,7 @@ def assert_variant_contract(source,target,question_type):
     fields=translation_fields(source,question_type)
     values={f'f{i}':get_value(target,path) for i,(path,_) in enumerate(fields)}
     rebuilt = make_variant(source,question_type,values)
-    if rebuilt != target:
+    if _math_contract_comparison(rebuilt) != _math_contract_comparison(target):
         path = first_contract_difference(rebuilt, target)
         raise ValueError('Перевод изменяет структуру, формулы или правильные ответы задания. Поле: ' + path)
 

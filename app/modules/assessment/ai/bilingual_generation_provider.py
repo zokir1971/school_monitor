@@ -6,7 +6,7 @@ from app.modules.assessment.ai.openai_question_provider import OpenAIQuestionPro
 from app.modules.assessment.ai.question_prompt_builder import AIQuestionPromptBuilder
 from app.modules.assessment.ai.question_response_parser import AIQuestionResponseParser
 from app.modules.assessment.enums import AssessmentLanguage
-from app.modules.assessment.helpers.bilingual_question_contract import source_payload, assert_variant_contract, target_language
+from app.modules.assessment.helpers.bilingual_question_contract import source_payload, assert_variant_contract, target_language, localize_boolean_math
 from app.modules.assessment.services.assessment_question_validation_service import AssessmentQuestionValidationService as Validator
 
 
@@ -74,7 +74,7 @@ def parse_bilingual(raw_output, request):
             request=replace(request,language=AssessmentLanguage(target)))
         payloads = []
         for index,(a,b) in enumerate(zip(source.questions,normalized_target.questions),1):
-            source_data,target_data = question_payload(a),question_payload(b)
+            source_data,target_data = question_payload(a),localize_boolean_math(question_payload(b),target)
             try:
                 assert_variant_contract(source_data,target_data,a.question_type)
             except ValueError as exc:
@@ -92,7 +92,7 @@ def parse_bilingual(raw_output, request):
             for name in ['question_type','difficulty','max_score','learning_objective_ids']:
                 if getattr(a,name) != getattr(b,name):
                     raise ValueError(f'Bilingual question #{index}: the two languages must describe identical tasks.')
-            source_data,target_data = question_payload(a),question_payload(b)
+            source_data,target_data = question_payload(a),localize_boolean_math(question_payload(b),target)
             try:
                 assert_variant_contract(source_data,target_data,a.question_type)
             except ValueError as exc:

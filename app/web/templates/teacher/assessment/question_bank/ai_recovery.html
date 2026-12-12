@@ -3,7 +3,7 @@
 {% extends 'base.html' %}
 {% block title %}{{ _('Полученные задания AI') }}{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/ai_recovery.css') }}?v=460">
+<link rel="stylesheet" href="{{ url_for('static',path='css/teacher/assessment/question_bank/ai_recovery.css') }}?v=461">
 {% endblock %}
 {% block content %}
 <main class="qb-recovery">
@@ -26,7 +26,10 @@
     <p>{{ _('Задание уже сохранено в черновики.') }}</p>
     <a class="qb-recovery__button" href="{{ url_for('teacher_question_languages' if run.proposal.request.requires_bilingual|default(true) else 'teacher_question_bank_item_edit_page',item_id=card.saved) }}" data-sm-action="nav">{{ _('Открыть задание') }} #{{ card.saved }}</a>
   {% elif card.editor %}
-    {% if card.error %}<div class="qb-recovery__error" role="alert">{% if 'Conflicting plain and segmented statement translations.' in card.error %}{{ 'AI вернул два разных перевода одного условия. Сравните их в блоке ниже и выберите подходящий перевод, затем сохраните исправления и проверьте задание.' if ui_language()=='ru' else 'AI бір тапсырма шартының екі түрлі аудармасын берді. Төмендегі бөлімде оларды салыстырып, сәйкес аударманы таңдаңыз. Содан кейін түзетулерді сақтап, тапсырманы тексеріңіз.' }}{% else %}{{ _('Ошибка проверки') }}: {{ card.error }}{% endif %}</div>
+    {% if card.error %}<div class="qb-recovery__error" id="qb-recovery-error" role="alert">{% if 'Conflicting plain and segmented statement translations.' in card.error %}{{ 'AI вернул два разных перевода одного условия. Сравните их в блоке ниже и выберите подходящий перевод, затем сохраните исправления и проверьте задание.' if ui_language()=='ru' else 'AI бір тапсырма шартының екі түрлі аудармасын берді. Төмендегі бөлімде оларды салыстырып, сәйкес аударманы таңдаңыз. Содан кейін түзетулерді сақтап, тапсырманы тексеріңіз.' }}{% elif 'Перевод должен сохранять числа и формулы' in card.error %}{{ 'В переводе отличаются числа или формулы исходного задания. Перейдите к отмеченному полю и сравните обе версии.' if ui_language()=='ru' else 'Аудармадағы сандар немесе формулалар бастапқы тапсырмамен сәйкес емес. Белгіленген өріске өтіп, екі нұсқаны салыстырыңыз.' }}{% else %}{{ _('Ошибка проверки') }}: {{ card.error }}{% endif %}
+      <p id="qb-recovery-error-location" hidden></p>
+      <button type="button" id="qb-recovery-jump" hidden>{{ 'Перейти к ошибке' if ui_language()=='ru' else 'Қатеге өту' }}</button>
+    </div>
     {% else %}<p class="qb-recovery__notice">{% if run.proposal.request.requires_bilingual|default(true) %}{{ _('Структура прошла проверку. Проверьте содержание на обоих языках.') }}{% else %}{{ 'Структура проверена. Проверьте содержание задания.' if ui_language()=='ru' else 'Құрылым тексерілді. Тапсырма мазмұнын тексеріңіз.' }}{% endif %}</p>{% endif %}
     {% if run.proposal.request.requires_bilingual|default(true) %}<p>{{ _('Слева — исходное задание, справа — перевод текстов. Формулы и ключи ответов общие. Удалите из перевода ошибочно добавленные поля формул; недостающие переводы заполните.') }}</p>{% endif %}
     <section class="qb-recovery__preview" aria-label="{{ _('Исходное задание') }}">
@@ -72,6 +75,13 @@
       'question_type':_('Тип задания'), 'difficulty':_('Уровень'),
       'max_score':_('Максимальный балл'), 'learning_objective_ids':_('Учебные цели'),
       'add':_('Добавить элемент'), 'remove':_('Удалить'), 'yes':_('Да'), 'no':_('Нет'),
+      'validationError':card.error|default('',true),
+      'jumpToError':('Перейти к ошибке' if ui_language()=='ru' else 'Қатеге өту'),
+      'jumpToEditor':('Перейти к редактору' if ui_language()=='ru' else 'Редакторға өту'),
+      'errorField':('Поле с ошибкой' if ui_language()=='ru' else 'Қате бар өріс'),
+      'errorFieldUnknown':('Проверка не указала точное поле. Откройте редактор и исправьте указанную ошибку.' if ui_language()=='ru' else 'Тексеру нақты өрісті көрсетпеді. Редакторды ашып, көрсетілген қатені түзетіңіз.'),
+      'errorHere':('Это поле отмечено последней проверкой. Исправьте его и повторите проверку.' if ui_language()=='ru' else 'Соңғы тексеру осы өрісті белгіледі. Оны түзетіп, қайта тексеріңіз.'),
+      'compareNumbersAndFormulas':('Сравните числа и формулы с исходным полем слева. После исправления сохраните изменения и повторите проверку.' if ui_language()=='ru' else 'Сандар мен формулаларды сол жақтағы бастапқы өріспен салыстырыңыз. Түзетуден кейін өзгерістерді сақтап, қайта тексеріңіз.'),
       'statementConflictTitle':('Два разных перевода условия' if ui_language()=='ru' else 'Шарттың екі түрлі аудармасы'),
       'statementConflictHelp':('Сравните оба текста и выберите подходящий перевод. Автоматический выбор не выполняется. Затем нажмите «Сохранить исправления и проверить».' if ui_language()=='ru' else 'Екі мәтінді салыстырып, сәйкес аударманы таңдаңыз. Аударма автоматты түрде таңдалмайды. Содан кейін түзетулерді сақтап, тексеріңіз.'),
       'statementFirst':('Перевод 1' if ui_language()=='ru' else '1-аударма'),
@@ -81,6 +91,7 @@
       'statementResolved':('Выбранный перевод применён в редакторе. Сохраните исправления и проверьте задание.' if ui_language()=='ru' else 'Таңдалған аударма редакторда қолданылды. Түзетулерді сақтап, тапсырманы тексеріңіз.'),
       'translationMissing':('Перевод этого поля отсутствует' if ui_language()=='ru' else 'Бұл өрістің аудармасы жоқ'),
       'addTranslation':('Добавить перевод' if ui_language()=='ru' else 'Аударма қосу'),
+      'sharedBooleanMath':('Формула общая; логические значения показаны на языке перевода.' if ui_language()=='ru' else 'Формула ортақ; логикалық мәндер аударма тілінде көрсетілген.'),
       'shared':('Общее значение: задаётся в исходном задании' if ui_language()=='ru' else 'Ортақ мән: бастапқы тапсырмада беріледі'),
       'sourceMissing':('Соответствующего поля в исходном задании нет' if ui_language()=='ru' else 'Бастапқы тапсырмада сәйкес өріс жоқ'),
       'extraTranslation':('Дополнительные поля перевода' if ui_language()=='ru' else 'Аударманың қосымша өрістері'),
@@ -88,7 +99,7 @@
       '$suffix':('Текст после формулы' if ui_language()=='ru' else 'Формуладан кейінгі мәтін'),
       'invalid':_('Некорректная структура JSON.'), 'empty':_('Пустое значение')
     }|tojson }}</script>
-    <script src="{{ url_for('static',path='js/teacher/assessment/question_bank/ai_recovery.js') }}?v=460" defer></script>
+    <script src="{{ url_for('static',path='js/teacher/assessment/question_bank/ai_recovery.js') }}?v=461" defer></script>
   {% else %}
     <p>{{ _('Структура этого задания повреждена. Остальные задания доступны в списке выше.') }}</p>
     {% if card.error %}<p>{{ card.error }}</p>{% endif %}

@@ -2,7 +2,7 @@
 from sqlalchemy import select
 from app.modules.assessment.models import QuestionBankItem,QuestionBankLanguageVariant
 from app.modules.assessment.enums import QuestionBankItemStatus
-from app.modules.assessment.helpers.bilingual_question_contract import FIELDS,source_payload,fingerprint,target_language,make_variant,assert_variant_contract,code
+from app.modules.assessment.helpers.bilingual_question_contract import FIELDS,source_payload,fingerprint,target_language,make_variant,assert_variant_contract,code,localize_boolean_math
 from app.modules.assessment.services.assessment_question_validation_service import AssessmentQuestionValidationService
 
 async def get_variant(db,item):
@@ -41,7 +41,7 @@ async def save_variant(db,item,*,user_id,source_hash,values):
     await db.refresh(item,attribute_names=[*FIELDS,'subject_id','grade_level','quarter','question_type','difficulty','max_score','language','status','requires_bilingual','objectives'])
     if item.status not in [QuestionBankItemStatus.DRAFT,QuestionBankItemStatus.REJECTED]:raise ValueError('Перевод можно менять только в черновике или после отклонения.')
     if fingerprint(item)!=source_hash:raise ValueError('Исходное задание изменилось. Сверьте и сохраните перевод заново.')
-    payload=make_variant(source_payload(item),item.question_type,values);validate_payload(item,payload)
+    payload=localize_boolean_math(make_variant(source_payload(item),item.question_type,values),target_language(item.language));validate_payload(item,payload)
     variant=await get_variant(db,item)
     if variant is None:
         variant=QuestionBankLanguageVariant(item_id=item.id,language=target_language(item.language));db.add(variant)
