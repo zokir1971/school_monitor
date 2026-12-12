@@ -34,7 +34,7 @@ WITH scoped AS (
       ) slot_states
     ) receipts ON true
 )
-SELECT token, status, created_at, updated_at,
+SELECT progress.token, progress.status, progress.created_at, progress.updated_at,
        (status='failed' AND proposal_count>0) AS can_recover,
        CASE WHEN status='failed' AND proposal_count>0 THEN proposal_count
             WHEN status='completed' THEN item_count ELSE 0 END AS total_count,
@@ -54,7 +54,7 @@ FROM progress
 LEFT JOIN subjects ON subjects.id::text=COALESCE(proposal->'input'->>'subject_id',item_subject_id::text)
 WHERE (:only_unfinished IS FALSE OR
        (status='running' OR (status='failed' AND proposal_count>0 AND recovery_saved<proposal_count)))
-ORDER BY created_at DESC, token DESC
+ORDER BY progress.created_at DESC, progress.token DESC
 LIMIT :limit OFFSET :offset
 """
 
