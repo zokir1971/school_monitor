@@ -30,6 +30,10 @@ from app.modules.planning.services.school_plan_service import (
     SchoolRowsService,
 )
 from app.modules.planning.validators import normalize_months_text_to_list
+from app.modules.planning.utils.academic_year import (
+    AcademicYearError, current_academic_year, normalize_academic_year,
+    require_year_confirmation, browse_years,
+)
 from app.modules.reports.enums import DocumentType
 from app.modules.users.deps import require_roles
 from app.modules.users.enums import UserRole
@@ -48,8 +52,7 @@ router = APIRouter(prefix="/planning/school", tags=["Planning.School.Web"])
 # helpers (убираем дублирование)
 # =========================================================
 def _normalize_academic_year(v: str | None) -> str:
-    v = (v or "").strip()
-    return v or "2025-2026"
+    return normalize_academic_year(v)
 
 
 def _normalize_tab(v: str | None) -> str:
@@ -109,6 +112,33 @@ def _pick_active_plan(
     return None
 
 
+def _dashboard_context(*, user, school, school_plans, templates_active, year,
+                       current_year, tab="my", create_year=None,
+                       confirmed=False, template_id=None, error=None, year_error=False):
+    all_plans = [plan for plan in school_plans if plan.academic_year == year]
+    status_filter = {"active": "active", "archive": "archived"}.get(tab)
+    plans = (all_plans if status_filter is None else
+             [plan for plan in all_plans if plan.status == status_filter])
+    create_year = current_year if create_year is None else create_year
+    try:
+        valid_create_year = normalize_academic_year(create_year, allow_default=False)
+    except AcademicYearError:
+        valid_create_year = None
+    return {
+        "user": user, "school": school, "academic_year": year, "tab": tab,
+        "templates_active": templates_active,
+        "active_template_id": (template_id if template_id is not None else
+                               templates_active[0].id if templates_active else None),
+        "plans": plans, "active_plan": _pick_active_plan(all_plans),
+        "PlanStatus": PlanStatus, "current_academic_year": current_year,
+        "academic_year_choices": browse_years(current_year, year, school_plans),
+        "create_academic_year": create_year,
+        "confirm_academic_year": confirmed,
+        "requires_year_confirmation": bool(valid_create_year and valid_create_year != current_year),
+        "error": error, "academic_year_error": year_error,
+    }
+
+
 def row_months_selected(row) -> set[int]:
     pv = getattr(row, "period_values", None)
     if not pv:
@@ -139,94 +169,21 @@ async def school_dashboard(
             require_roles(UserRole.SCHOOL_ADMIN)
         ),
 ):
-    """
-    Главная страница годовых планов ВШК школы.
-
-    Если academic_year передан в URL — показываем выбранный год.
-
-    Если academic_year не передан:
-    1. используем год ACTIVE-плана;
-    2. если ACTIVE нет — год DRAFT-плана;
-    3. если планов нет — fallback из _normalize_academic_year().
-    """
-
-    tab_val = _normalize_tab(tab)
-
-    # =====================================================
-    # SCHOOL
-    # =====================================================
-
+    """Open the current VSHK year by default; explicit filters preserve history."""
+    current_year = current_academic_year()
+    try:
+        year = normalize_academic_year(academic_year) if (academic_year or "").strip() else current_year
+    except AcademicYearError as exc:
+        raise HTTPException(400, exc.localized(resolve_language(request, user))) from exc
     school_id = _require_school_id(user)
-
-    school = await _get_school_or_400(
-        db,
-        school_id=school_id,
-    )
-
-    # =====================================================
-    # TEMPLATES
-    # =====================================================
-
-    templates_active = (
-        await SchoolPlanningRepo.list_active_templates(
-            db
-        )
-    )
-
-    active_template_id = (
-        templates_active[0].id
-        if templates_active
-        else None
-    )
-
-    # =====================================================
-    # ACADEMIC YEAR
-    # =====================================================
-
-    requested_year = (academic_year or "").strip()
-
-    if requested_year:
-        year = requested_year
-        all_plans = await SchoolPlanningRepo.list_school_plans(
-            db, school_id=school_id, academic_year=year,
-        )
-    else:
-        # Reuse this one ordered result for choosing the year, the active plan
-        # and the visible tab. Do not read the same plans a second/third time.
-        school_plans = await SchoolPlanningRepo.list_school_plans(
-            db, school_id=school_id,
-        )
-        current_plan = _pick_active_plan(school_plans)
-        year = current_plan.academic_year if current_plan is not None else _normalize_academic_year(None)
-        all_plans = [plan for plan in school_plans if plan.academic_year == year]
-
-    active_plan = _pick_active_plan(all_plans)
-    status_filter = {
-        "active": PlanStatus.ACTIVE,
-        "archive": PlanStatus.ARCHIVED,
-    }.get(tab_val)
-    plans = (all_plans if status_filter is None else
-             [plan for plan in all_plans if plan.status == status_filter.value])
-
-    # =====================================================
-    # RENDER
-    # =====================================================
-
+    school = await _get_school_or_400(db, school_id=school_id)
+    templates_active = await SchoolPlanningRepo.list_active_templates(db)
+    school_plans = await SchoolPlanningRepo.list_school_plans(db, school_id=school_id)
     return render(
-        templates,
-        request,
-        "planning/school/school_dashboard.html",
-        {
-            "user": user,
-            "school": school,
-            "academic_year": year,
-            "tab": tab_val,
-            "templates_active": templates_active,
-            "active_template_id": active_template_id,
-            "plans": plans,
-            "active_plan": active_plan,
-            "PlanStatus": PlanStatus,
-        },
+        templates, request, "planning/school/school_dashboard.html",
+        _dashboard_context(user=user, school=school, school_plans=school_plans,
+            templates_active=templates_active, year=year, current_year=current_year,
+            tab=_normalize_tab(tab)),
     )
 
 
@@ -238,48 +195,46 @@ async def school_create_plan(
         request: Request,
         template_id: int = Form(...),
         academic_year: str = Form(...),
+        confirm_academic_year: bool = Form(False),
         db: AsyncSession = Depends(get_db),
         user=Depends(require_roles(UserRole.SCHOOL_ADMIN)),
 ):
-    year = _normalize_academic_year(academic_year)
-    school_id = _require_school_id(user)
-
-    # для корректного возврата страницы с ошибкой
-    school = await _get_school_or_400(db, school_id=school_id)
-
-    templates_active = await SchoolPlanningRepo.list_active_templates(db)
-    plans = await SchoolPlanningRepo.list_school_plans(db, school_id=school_id, academic_year=year)
-    active_template_id = template_id if template_id else (templates_active[0].id if templates_active else None)
-
+    current_year = current_academic_year()
+    selected_year = academic_year.strip()
+    year = current_year
+    error = None
+    year_error = False
     try:
-        result = await SchoolPlanningService.create_plan_from_template(
-            db,
-            school_id=school_id,
-            template_id=template_id,
-            academic_year=year,
-            allow_multiple_per_year=False,
-        )
-    except ValueError as e:
-        return render(
-            templates,
-            request,
-            "planning/school/school_dashboard.html",
-            {
-                "user": user,
-                "school": school,
-                "academic_year": year,
-                "tab": "my",
-                "templates_active": templates_active,
-                "active_template_id": active_template_id,
-                "plans": plans,
-                "active_plan": _pick_active_plan(plans),
-                "error": str(e),
-                "PlanStatus": PlanStatus,
-            },
-            status_code=400,
-        )
+        year = normalize_academic_year(selected_year, allow_default=False)
+        selected_year = year
+        require_year_confirmation(year, current=current_year, confirmed=confirm_academic_year)
+    except AcademicYearError as exc:
+        error = exc.localized(resolve_language(request, user))
+        year_error = True
 
-    return RedirectResponse(url=f"/planning/school/plan/{result.plan_id}", status_code=303)
+    school_id = _require_school_id(user)
+    school = await _get_school_or_400(db, school_id=school_id)
+    templates_active = await SchoolPlanningRepo.list_active_templates(db)
+    if error is None:
+        try:
+            result = await SchoolPlanningService.create_plan_from_template(
+                db, school_id=school_id, template_id=template_id,
+                academic_year=year, allow_multiple_per_year=False,
+            )
+        except ValueError as exc:
+            error = str(exc)
+        else:
+            return RedirectResponse(url=f"/planning/school/plan/{result.plan_id}", status_code=303)
+
+    school_plans = await SchoolPlanningRepo.list_school_plans(db, school_id=school_id)
+    return render(
+        templates, request, "planning/school/school_dashboard.html",
+        _dashboard_context(user=user, school=school, school_plans=school_plans,
+            templates_active=templates_active, year=year, current_year=current_year,
+            create_year=selected_year, confirmed=confirm_academic_year,
+            template_id=template_id, error=error, year_error=year_error),
+        status_code=400,
+    )
 
 
 # -----------------------------

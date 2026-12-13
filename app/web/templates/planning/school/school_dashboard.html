@@ -5,11 +5,16 @@
 {% block extra_css %}
 <link
   rel="stylesheet"
-  href="{{ url_for('static', path='css/planning/school_dashboard.css') }}"
+  href="{{ url_for('static', path='css/planning/school_dashboard.css') }}?v=466"
 >
 {% endblock %}
 
+{% block extra_js %}
+<script defer src="{{ url_for('static', path='js/planning_school_year.js') }}?v=465"></script>
+{% endblock %}
+
 {% block content %}
+{% set is_ru = ui_language() == 'ru' %}
 
 <div class="planning-page">
 
@@ -58,7 +63,7 @@
 
   {% if error %}
     <div class="planning-alert planning-alert--error">
-      {{ planning_error(error) }}
+      {{ error if academic_year_error else planning_error(error) }}
     </div>
   {% endif %}
 
@@ -77,7 +82,7 @@
         </h2>
 
         <p class="planning-panel__description">
-          {{ _('Жоспарларды көру немесе жаңа жоспар құру үшін оқу жылын көрсетіңіз.') }}
+          {{ 'Выберите год для просмотра. Год нового плана задаётся отдельно.' if is_ru else 'Көру үшін оқу жылын таңдаңыз. Жаңа жоспардың оқу жылы бөлек көрсетіледі.' }}
         </p>
       </div>
 
@@ -107,15 +112,11 @@
             {{ _('Оқу жылы') }}
           </label>
 
-          <input
-            id="academic-year"
-            class="planning-field__control"
-            type="text"
-            name="academic_year"
-            value="{{ academic_year }}"
-            placeholder="2026-2027"
-            autocomplete="off"
-          >
+          <select id="academic-year" class="planning-field__control" name="academic_year">
+            {% for year in academic_year_choices|default([academic_year]) %}
+              <option value="{{ year }}" {% if year == academic_year %}selected{% endif %}>{{ year }}</option>
+            {% endfor %}
+          </select>
 
         </div>
 
@@ -135,13 +136,18 @@
         method="post"
         action="/planning/school/create"
         class="planning-form planning-form--create"
+        data-new-plan-form
+        data-no-draft-restore
+        data-current-year="{{ current_academic_year|default(academic_year) }}"
       >
-
-        <input
-          type="hidden"
-          name="academic_year"
-          value="{{ academic_year }}"
-        >
+        <div class="planning-field">
+          <label class="planning-field__label" for="create-academic-year">{{ 'Учебный год нового плана' if is_ru else 'Жаңа жоспардың оқу жылы' }}</label>
+          <input id="create-academic-year" class="planning-field__control" type="text"
+                 name="academic_year" value="{{ create_academic_year|default(academic_year) }}"
+                 pattern="[0-9]{4}-[0-9]{4}" maxlength="9" required autocomplete="off"
+                 aria-describedby="create-year-help" data-new-plan-year>
+          <small id="create-year-help" class="planning-year-help">{{ 'Текущий учебный год' if is_ru else 'Ағымдағы оқу жылы' }}: {{ current_academic_year|default(academic_year) }}</small>
+        </div>
 
         <div class="planning-field">
 
@@ -195,6 +201,15 @@
           {{ _('Жоспар құру') }}
         </button>
 
+        <div class="planning-year-confirmation" data-year-confirmation {% if not requires_year_confirmation %}hidden{% endif %}>
+          <p>{{ 'Выбран другой учебный год. Проверьте его перед созданием плана.' if is_ru else 'Басқа оқу жылы таңдалды. Жоспарды құрмас бұрын оны тексеріңіз.' }}</p>
+          <label for="confirm-academic-year">
+            <input id="confirm-academic-year" type="checkbox" name="confirm_academic_year" value="true"
+                   {% if confirm_academic_year %}checked{% endif %}
+                   {% if requires_year_confirmation %}required{% else %}disabled{% endif %} data-confirm-year>
+            <span>{{ 'Я намеренно создаю план за указанный учебный год' if is_ru else 'Мен көрсетілген оқу жылына жоспарды әдейі құрып жатырмын' }}</span>
+          </label>
+        </div>
       </form>
 
     </div>

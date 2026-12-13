@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload, raiseload
 from starlette.datastructures import FormData
 
 from app.modules.planning.enums import ResponsibleRole, PlanPeriodType, ReviewPlace, PlanStatus
+from app.modules.planning.utils.academic_year import current_academic_year, normalize_academic_year
 from app.modules.planning.schemas.school_plan_row11_schemas import SchoolPlanRow11UpdateDTO, SchoolPlanRow11EditPageDTO, \
     SchoolPlanRow11OptionDTO
 from app.modules.reports.enums import DocumentType
@@ -115,15 +116,8 @@ class CreateSchoolPlanResult:
 class SchoolPlanningService:
     @staticmethod
     async def get_active_academic_year(db):
-        result = await db.execute(
-            select(PlanTemplate)
-            .where(PlanTemplate.is_active.is_(True))
-            .order_by(PlanTemplate.created_at.desc())
-        )
-        template = result.scalars().first()
-        if not template:
-            return None
-        return template.academic_year
+        # The VSHK calendar determines the year; a reusable template does not.
+        return current_academic_year()
 
     @staticmethod
     async def create_plan_from_template(
@@ -134,6 +128,7 @@ class SchoolPlanningService:
             academic_year: str,
             allow_multiple_per_year: bool = False,
     ) -> CreateSchoolPlanResult:
+        academic_year = normalize_academic_year(academic_year, allow_default=False)
         # 1) шаблон должен существовать
         tpl = await SchoolPlanningRepo.get_template(db, template_id)
         if not tpl:
