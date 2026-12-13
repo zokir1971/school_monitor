@@ -46,6 +46,9 @@ async def authorize(db, uid, kind, sid=None):
         if user['role'] != 'superuser':
             raise MaintenanceError('forbidden')
     elif kind in ('school_reset','month_reset'):
+        if user['role'] == 'superuser':
+            if type(sid) is not int or sid <= 0:raise MaintenanceError('forbidden')
+            return dict(user, school_id=sid)
         if (user['role'] != 'school_admin' or not user['school_id'] or
                 (sid is not None and user['school_id'] != sid) or
                 await primary_admin_id(db, user['school_id']) != uid):

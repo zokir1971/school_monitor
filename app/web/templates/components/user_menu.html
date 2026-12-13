@@ -25,6 +25,7 @@
       <span>{{ account_roles.get(account_role, ('Пользователь', 'Пайдаланушы'))[0 if account_ru else 1] }}</span>
       <span class="sm-user-menu__login">{{ 'Логин' if account_ru else 'Логин' }}: {{ user.username }}</span>
     </div>
+    {% if account_role=='superuser' %}<a class="sm-user-menu__action" href="/super/school-access">{{ 'Работа со школами' if account_ru else 'Мектептермен жұмыс' }}</a>{% endif %}
     <a class="sm-user-menu__action" href="/access-recovery/change-password"><span aria-hidden="true">⚿</span>{{ 'Сменить пароль' if account_ru else 'Құпиясөзді өзгерту' }}</a>
     <form method="post" action="/logout" class="sm-user-menu__logout" data-no-draft-restore>
       <button type="submit" class="sm-user-menu__action sm-user-menu__action--logout"><span aria-hidden="true">↪</span>{{ 'Выйти' if account_ru else 'Шығу' }}</button>

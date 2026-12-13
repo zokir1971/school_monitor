@@ -11,8 +11,8 @@ def now(): return datetime.now(timezone.utc)
 def public_operation(row):
     return {k: row[k] for k in ('id','actor_user_id','kind','state','academic_year','school_id','created_at','confirmed_at','updated_at','error_code','month_plan_id','calendar_year','month')}
 
-async def choices(db, uid, kind):
-    user = await authorize(db, uid, kind)
+async def choices(db, uid, kind, school_id=None):
+    user = await authorize(db, uid, kind, school_id)
     sql = '''SELECT p.id,p.school_id,p.academic_year,p.status::text AS status,s.name AS school_name
              FROM school_plans p JOIN schools s ON s.id=p.school_id'''
     params = {}
@@ -24,9 +24,9 @@ async def choices(db, uid, kind):
     rows = [dict(r) for r in (await db.execute(text(sql), params)).mappings()]
     return [r for r in rows if kind in ('school_reset','month_reset') or finished(r['academic_year'])]
 
-async def create(db, uid, kind, year, selected=None):
-    user = await authorize(db, uid, kind)
-    plans = [p for p in await choices(db, uid, kind) if p['academic_year']==year or (year=='all' and kind=='archive_delete')]
+async def create(db, uid, kind, year, selected=None, school_id=None):
+    user = await authorize(db, uid, kind, school_id)
+    plans = [p for p in await choices(db, uid, kind, school_id) if p['academic_year']==year or (year=='all' and kind=='archive_delete')]
     if selected is not None:
         ids=set(selected)
         if not ids or not ids.issubset({p['id'] for p in plans}):
@@ -81,8 +81,8 @@ async def confirm(db, uid, oid, password, phrase, lang):
         raise MaintenanceError('password')
     await db.execute(text("UPDATE planning_data_operations SET state='queued',confirmed_at=:now,updated_at=:now WHERE id=:id"), {'id':oid,'now':now()})
 
-async def month_choice(db, uid, mid):
-    user=await authorize(db,uid,'month_reset')
+async def month_choice(db, uid, mid, school_id=None):
+    user=await authorize(db,uid,'month_reset',school_id)
     row=(await db.execute(text("""SELECT m.id AS month_plan_id,m.year AS calendar_year,m.month,m.status::text AS month_status,
         p.id,p.school_id,p.academic_year,p.status,s.name AS school_name
         FROM school_month_plans m JOIN school_plans p ON p.id=m.school_plan_id JOIN schools s ON s.id=p.school_id
@@ -92,10 +92,10 @@ async def month_choice(db, uid, mid):
     await validate_plan(db,uid,'month_reset',dict(row))
     return dict(row)
 
-async def create_month(db, uid, mid):
-    chosen=await month_choice(db,uid,mid)
+async def create_month(db, uid, mid, school_id=None):
+    chosen=await month_choice(db,uid,mid,school_id)
     # Reuse exactly the same actor/plan scope and bounded preview creation.
-    oid=await create(db,uid,'school_reset',chosen['academic_year'],[chosen['id']])
+    oid=await create(db,uid,'school_reset',chosen['academic_year'],[chosen['id']],school_id=chosen['school_id'])
     await db.execute(text("""UPDATE planning_data_operations SET kind='month_reset',month_plan_id=:mid,
         calendar_year=:year,month=:month WHERE id=:id"""),
         {'id':oid,'mid':mid,'year':chosen['calendar_year'],'month':chosen['month']})

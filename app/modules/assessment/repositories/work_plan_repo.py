@@ -7,6 +7,8 @@ from app.modules.org.models import Region, District, School
 
 async def scope_options(db, user):
     role = str(getattr(user.role,'value',user.role))
+    from app.modules.users.school_support import SchoolSupportUser
+    if isinstance(user, SchoolSupportUser):role='school_admin'
     kind = {'teacher':'school','school_admin':'school','school_staff':'school',
         'district_admin':'district','district_staff':'district','region_admin':'region','region_staff':'region'}.get(role)
     result=[]

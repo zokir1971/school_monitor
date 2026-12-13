@@ -27,6 +27,7 @@
 <script defer src="{{ url_for('static',path='student_portal/ui_actions.js') }}?v=336"></script>
 <link rel="stylesheet" href="{{ url_for('static', path='css/account_header.css') }}?v=192">
 <script defer src="{{ url_for('static', path='js/account_header.js') }}?v=193"></script>
+<link rel="stylesheet" href="{{ url_for('static',path='css/school_support.css') }}?v=477">
 </head>
 
 <body data-sm-method="{{ request.method }}" data-sm-user="{{ user.id if user is defined and user else 'anonymous' }}" data-sm-workspace="{% if workspace_context is defined and workspace_context %}{% for item in workspace_context.items if item.is_active %}{{ item.code.value }}{% endfor %}{% endif %}">
@@ -252,6 +253,8 @@
 
   {% endif %}
 
+
+  {% include 'components/school_support_banner.html' %}
 
   {% block content %}{% endblock %}
 

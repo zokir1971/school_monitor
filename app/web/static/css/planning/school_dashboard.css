@@ -735,3 +735,112 @@
   .planning-form--create > .planning-btn { grid-column: 1; grid-row: auto; }
   .planning-year-confirmation { grid-column: 1; grid-row: auto; }
 }
+
+/* Stage476: the current lifecycle state replaces unavailable creation controls. */
+.planning-lifecycle-state {
+  grid-column: 2;
+  grid-row: 1 / 5;
+  min-width: 0;
+  padding-left: 18px;
+  border-left: 1px solid #e2e8f0;
+  align-self: center;
+  overflow-wrap: anywhere;
+}
+.planning-lifecycle-state strong { color: #172033; font-size: 14px; }
+.planning-lifecycle-state p { margin: 8px 0 12px; color: #64748b; font-size: 13px; line-height: 1.5; }
+.planning-field__control[readonly] { background: #f8fafc; }
+@media (max-width: 900px) {
+  .planning-lifecycle-state {
+    grid-column: 1; grid-row: auto;
+    border-left: 0; border-top: 1px solid #e2e8f0; padding: 16px 0 0;
+  }
+}
+
+/* Keep existing-plan guidance beside the action, with natural text wrapping. */
+.planning-actions--state {
+  grid-template-rows: auto auto;
+  align-items: start;
+  row-gap: 10px;
+}
+.planning-actions--state .planning-form--year {
+  display: grid;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: subgrid;
+  align-self: stretch;
+}
+.planning-actions--state .planning-form--year .planning-field { display: contents; }
+.planning-actions--state .planning-field__label { grid-column: 1; grid-row: 1; align-self: end; }
+.planning-actions--state .planning-field__control { grid-column: 1; grid-row: 2; height: 42px; align-self: start; }
+.planning-actions--state .planning-form--year > .planning-btn {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  box-sizing: border-box;
+}
+.planning-actions--state .planning-lifecycle-state {
+  display: grid;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  column-gap: 14px;
+  align-self: stretch;
+}
+.planning-actions--state .planning-lifecycle-state > strong {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  align-self: end;
+}
+.planning-actions--state .planning-lifecycle-state > p {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  margin: 0;
+  line-height: 1.5;
+}
+.planning-lifecycle-state__hint > span { display: inline; }
+.planning-actions--state .planning-lifecycle-state__action {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: start;
+  align-self: start;
+  margin: 0;
+  box-sizing: border-box;
+}
+.planning-actions--state .planning-btn { height: 42px; min-height: 42px !important; }
+@media (max-width: 900px) {
+  .planning-actions--state {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 18px;
+  }
+  .planning-actions--state .planning-form--year {
+    grid-column: 1;
+    grid-row: auto;
+    grid-template-rows: auto auto;
+  }
+  .planning-actions--state .planning-lifecycle-state {
+    grid-column: 1;
+    grid-row: auto;
+    grid-template-rows: auto auto;
+    gap: 10px 14px;
+    padding: 16px 0 0;
+    border-left: 0;
+    border-top: 1px solid #e2e8f0;
+  }
+}
+@media (max-width: 560px) {
+  .planning-actions--state .planning-form--year {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+  }
+  .planning-actions--state .planning-form--year > .planning-btn { grid-column: 1; grid-row: 3; }
+  .planning-actions--state .planning-lifecycle-state {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+  }
+  .planning-actions--state .planning-lifecycle-state__action { justify-self: stretch; }
+  .planning-actions--state .planning-lifecycle-state > p { grid-column: 1; grid-row: 3; }
+}

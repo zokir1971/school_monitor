@@ -38,7 +38,7 @@ class TaskReviewService:
 
     @staticmethod
     async def _authorize_plan(db: AsyncSession, *, user: User, school_plan_id: int):
-        if user.role != UserRole.SCHOOL_ADMIN or user.school_id is None:
+        if user.role not in (UserRole.SCHOOL_ADMIN, UserRole.SUPERUSER) or user.school_id is None:
             raise HTTPException(403, "Рассмотрение задач доступно администратору своей школы.")
         plan = await TaskReviewRepository.get_school_plan_by_id(db, school_plan_id=school_plan_id)
         if plan is None or plan.school_id != user.school_id or plan.status != PlanStatus.ACTIVE:
@@ -356,7 +356,7 @@ class TaskReviewService:
         """
 
         # 1. Проверка пользователя
-        if user.role != UserRole.SCHOOL_ADMIN:
+        if user.role not in (UserRole.SCHOOL_ADMIN, UserRole.SUPERUSER):
             raise ValueError(
                 "Рассмотрение задач доступно только "
                 "администратору школы."

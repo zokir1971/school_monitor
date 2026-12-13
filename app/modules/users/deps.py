@@ -45,7 +45,8 @@ async def get_current_user(
     request.state.ui_language = resolve_language(request, user)
     from app.core.ui_locale_context import ui_locale
     ui_locale.set(request.state.ui_language)
-    return user
+    from app.modules.users.school_support import apply_school_support
+    return await apply_school_support(request, db, user)
 
 
 def require_roles(*roles: UserRole):

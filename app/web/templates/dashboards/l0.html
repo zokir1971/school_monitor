@@ -23,6 +23,8 @@
 
   <div class="card-grid">
     {% if role == 'superuser' %}
+    <a class="card" href="/super/school-access"><div class="card__inner"><div class="card__top"><div class="card__icon">🏫</div></div><h3 class="card__title">{{ 'Работа со школами' if ui_language()=='ru' else 'Мектептермен жұмыс' }}</h3><p class="card__desc">{{ 'Выбор школы, её планы, учебный процесс и остальные школьные разделы.' if ui_language()=='ru' else 'Мектепті, оның жоспарларын, оқу процесін және басқа мектеп бөлімдерін таңдау.' }}</p><div class="card__footer"><span>{{ 'Открыть' if ui_language()=='ru' else 'Ашу' }}</span><span>→</span></div></div></a>
+
     <a class="card" href="{{ url_for('super_planning_archive_cleanup') }}"><div class="card__inner"><div class="card__top"><div class="card__icon">🧹</div></div>
     <h3 class="card__title">{{ 'Очистка архивов ВШК' if ui_language()=='ru' else 'МІБ мұрағаттарын тазалау' }}</h3>
     <p class="card__desc">{{ 'Удаление архивных планов и файлов завершённых учебных лет.' if ui_language()=='ru' else 'Аяқталған оқу жылдарының мұрағаттық жоспарлары мен файлдарын жою.' }}</p>

@@ -53,7 +53,17 @@ class AuthRedirectMiddleware:
 
             remember_verified_user(request, user)
 
+        async def scoped_send(message):
+            if message["type"] == "http.response.start" and scope.get("state", {}).get("school_support"):
+                from starlette.datastructures import MutableHeaders
+                headers = MutableHeaders(scope=message)
+                headers["Cache-Control"] = "no-store"
+                vary = [v.strip() for v in headers.get("Vary", "").split(",") if v.strip()]
+                if not any(v.lower() == "cookie" for v in vary):vary.append("Cookie")
+                headers["Vary"] = ", ".join(vary)
+            await send(message)
+
         try:
-            return await self.app(scope, receive, send)
+            return await self.app(scope, receive, scoped_send)
         finally:
             clear_verified_user(request)

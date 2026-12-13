@@ -1,0 +1,8 @@
+{% set support=request.state.school_support if request.state.school_support is defined else none %}
+{% if support %}{% set support_ru=ui_language()=='ru' %}
+<aside class="school-support-banner" data-school-support-token="{{ support.token }}" data-no-draft-restore role="region" aria-label="{{ 'Работа со школой' if support_ru else 'Мектеппен жұмыс' }}">
+<div><strong>{{ 'Суперадминистратор · работа со школой' if support_ru else 'Бас әкімші · мектеппен жұмыс' }}</strong><span>№{{ support.school_id }} · {{ support.school_name }}</span><small>{{ 'Изменения записываются от вашего имени.' if support_ru else 'Өзгерістер сіздің атыңыздан жазылады.' }}</small></div>
+<nav class="support-buttons"><a href="/dashboards/l3">{{ 'Панель школы' if support_ru else 'Мектеп панелі' }}</a><a href="/planning/school/">{{ 'План ВШК' if support_ru else 'МІБ жоспары' }}</a><a href="/super/school-access">{{ 'Другая школа' if support_ru else 'Басқа мектеп' }}</a><form method="post" action="/super/school-access/exit" data-no-draft-restore><input type="hidden" name="csrf" value="{{ support.csrf }}"><button type="submit">{{ 'Выйти из школы' if support_ru else 'Мектептен шығу' }}</button></form></nav>
+</aside>
+<script defer src="{{ url_for('static',path='js/school_support.js') }}?v=477"></script>
+{% endif %}

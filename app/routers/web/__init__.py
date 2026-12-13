@@ -42,3 +42,6 @@ router.include_router(statistics_router)
 router.include_router(monitoring_router)
 router.include_router(assessment_router, dependencies=[Depends(require_restricted_modules)])
 router.include_router(education_router, dependencies=[Depends(require_restricted_modules)])
+
+from .super_school_access_web import router as super_school_access_router
+router.include_router(super_school_access_router)

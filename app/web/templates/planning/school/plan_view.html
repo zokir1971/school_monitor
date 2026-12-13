@@ -467,6 +467,23 @@
     </section>
 
 
+    {% set is_ru = ui_language() == 'ru' %}
+    {% if can_activate %}
+      <section class="planning-hero" aria-label="{{ 'Активация плана' if is_ru else 'Жоспарды белсендіру' }}">
+        <div>
+          <strong>{{ 'Черновик ещё не активирован' if is_ru else 'Жоба әлі белсендірілмеген' }}</strong>
+          <p class="planning-hero__description">{{ 'Проверьте строки и ответственных, затем активируйте годовой план.' if is_ru else 'Жолдар мен жауаптыларды тексеріп, жылдық жоспарды белсендіріңіз.' }}</p>
+        </div>
+        <form method="post" action="{{ request.url_for('school_plan_activate', plan_id=plan.id) }}"
+              data-confirm="{{ 'Вы проверили план и ответственных? Активировать план?' if is_ru else 'Жоспар мен жауаптыларды тексердіңіз бе? Жоспар белсендірілсін бе?' }}"
+              onsubmit="return confirm(this.dataset.confirm);">
+          <button class="planning-back-btn" type="submit">{{ 'Активировать план' if is_ru else 'Жоспарды белсендіру' }}</button>
+        </form>
+      </section>
+    {% elif activation_error %}
+      <section class="planning-hero" role="status">{{ activation_error }}</section>
+    {% endif %}
+
     <!-- =================================================
          DIRECTIONS
          ================================================= -->

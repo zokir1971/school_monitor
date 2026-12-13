@@ -575,28 +575,45 @@ class SchoolPlanningRepo:
     # Activate plan
     # =========================================================
     @staticmethod
+    async def lock_school_plans(db: AsyncSession, *, school_id: int) -> list[SchoolPlan]:
+        # A parent row exists even before the first plan. All lifecycle writes
+        # lock it first, so two simultaneous requests cannot both create/activate.
+        from app.modules.org.models import School
+        school = await db.execute(select(School.id).where(School.id == school_id).with_for_update())
+        if school.scalar_one_or_none() is None:
+            raise ValueError("Школа не найдена")
+        result = await db.execute(
+            select(SchoolPlan).options(raiseload("*"))
+            .where(SchoolPlan.school_id == school_id).order_by(SchoolPlan.id)
+            .with_for_update().execution_options(populate_existing=True)
+        )
+        return list(result.scalars().all())
+
+    @staticmethod
+    async def lock_plan_months(db: AsyncSession, *, plan_id: int):
+        from app.modules.planning.models_month_plan import SchoolMonthPlan
+        result = await db.execute(
+            select(SchoolMonthPlan.id, SchoolMonthPlan.year, SchoolMonthPlan.month)
+            .where(SchoolMonthPlan.school_plan_id == plan_id)
+            .order_by(SchoolMonthPlan.id).with_for_update()
+        )
+        return result.all()
+
+    @staticmethod
+    async def mark_plan_active(db: AsyncSession, *, plan_id: int, school_id: int, academic_year: str) -> bool:
+        result = await db.execute(
+            update(SchoolPlan).where(
+                SchoolPlan.id == plan_id, SchoolPlan.school_id == school_id,
+                SchoolPlan.academic_year == academic_year, SchoolPlan.status == PlanStatus.DRAFT,
+            ).values(status=PlanStatus.ACTIVE)
+        )
+        return result.rowcount == 1
+
+    @staticmethod
     async def activate_plan(db: AsyncSession, *, plan_id: int, school_id: int) -> None:
-        # 1) Архивируем все планы этой школы
-        await db.execute(
-            update(SchoolPlan)
-            .where(
-                SchoolPlan.school_id == school_id,
-                SchoolPlan.status == PlanStatus.ACTIVE,
-            )
-            .values(status=PlanStatus.ARCHIVED)
-        )
-
-        # 2) Активируем выбранный план (только план этой школы)
-        await db.execute(
-            update(SchoolPlan)
-            .where(
-                SchoolPlan.id == plan_id,
-                SchoolPlan.school_id == school_id,
-            )
-            .values(status=PlanStatus.ACTIVE)
-        )
-
-        await db.commit()
+        # Keep existing callers on the same guarded path. Never archive here.
+        from app.modules.planning.services.school_plan_service import SchoolPlanningService
+        await SchoolPlanningService.activate_plan(db, plan_id=plan_id, school_id=school_id)
 
     # выбор документа на задачу
     @staticmethod

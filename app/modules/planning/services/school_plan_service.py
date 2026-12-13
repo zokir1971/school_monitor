@@ -13,7 +13,11 @@ from sqlalchemy.orm import selectinload, raiseload
 from starlette.datastructures import FormData
 
 from app.modules.planning.enums import ResponsibleRole, PlanPeriodType, ReviewPlace, PlanStatus
-from app.modules.planning.utils.academic_year import current_academic_year, normalize_academic_year
+from app.modules.planning.utils.academic_year import current_academic_year
+from app.modules.planning.utils.annual_plan_policy import (
+    AnnualPlanPolicyError, creation_state, require_current_year,
+    require_activation, require_month_calendar, status_value,
+)
 from app.modules.planning.schemas.school_plan_row11_schemas import SchoolPlanRow11UpdateDTO, SchoolPlanRow11EditPageDTO, \
     SchoolPlanRow11OptionDTO
 from app.modules.reports.enums import DocumentType
@@ -125,28 +129,32 @@ class SchoolPlanningService:
             *,
             school_id: int,
             template_id: int,
-            academic_year: str,
+            academic_year: str | None = None,
             allow_multiple_per_year: bool = False,
     ) -> CreateSchoolPlanResult:
-        academic_year = normalize_academic_year(academic_year, allow_default=False)
-        # 1) шаблон должен существовать
-        tpl = await SchoolPlanningRepo.get_template(db, template_id)
-        if not tpl:
-            raise ValueError("Шаблон не найден")
-
-        # (опционально) только активные
-        if not tpl.is_active:
-            raise ValueError("Выбранный шаблон не активен")
-
-        # 2) запрет дубликата на один год
-        if not allow_multiple_per_year:
-            exists_ = await SchoolPlanningRepo.school_plan_exists(
-                db, school_id=school_id, academic_year=academic_year
-            )
-            if exists_:
-                raise ValueError("План на выбранный учебный год уже существует")
-
+        # allow_multiple_per_year is retained for caller compatibility only;
+        # it cannot bypass the lifecycle policy.
         try:
+            plans = await SchoolPlanningRepo.lock_school_plans(db, school_id=school_id)
+            current = current_academic_year()
+            academic_year = require_current_year(academic_year, current=current)
+            state = creation_state(plans, current)
+            if state.kind == "draft":
+                result = CreateSchoolPlanResult(plan_id=state.plan.id)
+                await SchoolPlanningRepo.commit(db)
+                return result
+            if state.kind != "new":
+                raise AnnualPlanPolicyError(
+                    state.kind if state.kind in ("active", "conflict") else "existing",
+                    current=current, year=getattr(state.plan, "academic_year", ""),
+                    plan_id=getattr(state.plan, "id", None),
+                )
+            tpl = await SchoolPlanningRepo.get_template(db, template_id)
+            if not tpl:
+                raise ValueError("Шаблон не найден")
+            if not tpl.is_active:
+                raise ValueError("Выбранный шаблон не активен")
+
             # 3) создаём план
             plan = await SchoolPlanningRepo.create_school_plan(
                 db,
@@ -210,6 +218,27 @@ class SchoolPlanningService:
             await SchoolPlanningRepo.commit(db)
             return CreateSchoolPlanResult(plan_id=plan.id)
 
+        except Exception:
+            await SchoolPlanningRepo.rollback(db)
+            raise
+
+    @staticmethod
+    async def activate_plan(db: AsyncSession, *, plan_id: int, school_id: int) -> None:
+        try:
+            plans = await SchoolPlanningRepo.lock_school_plans(db, school_id=school_id)
+            plan = next((p for p in plans if p.id == plan_id), None)
+            if plan is None:
+                raise HTTPException(404, "План не найден")
+            current = current_academic_year()
+            require_activation(plan, plans, current)
+            months = await SchoolPlanningRepo.lock_plan_months(db, plan_id=plan_id)
+            require_month_calendar(months, current)
+            if status_value(plan) == "draft":
+                if not await SchoolPlanningRepo.mark_plan_active(
+                    db, plan_id=plan_id, school_id=school_id, academic_year=current,
+                ):
+                    raise AnnualPlanPolicyError("conflict", current=current)
+            await SchoolPlanningRepo.commit(db)
         except Exception:
             await SchoolPlanningRepo.rollback(db)
             raise

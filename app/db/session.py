@@ -57,8 +57,14 @@ async def get_db(request: Request = None) -> AsyncGenerator[AsyncSession, None]:
         cleanup = None
         if request is not None and request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and module_for(request.url.path):
             cleanup = observe_session(session.sync_session, request.scope)
+        support_cleanup = None
+        if request is not None:
+            from app.modules.users.school_support_audit import observe_support
+            support_cleanup = observe_support(session.sync_session, request.scope)
         try:
             yield session
         finally:
+            if support_cleanup:
+                support_cleanup()
             if cleanup:
                 cleanup()

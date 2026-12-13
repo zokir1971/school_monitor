@@ -266,7 +266,7 @@ async def school_subjects(db, school_id, year, *, class_id=None, staff_member_id
 
 async def for_user(db, user, year=None, *, grade=None, teaching_scope=False, assessment_only=False):
     role = str(getattr(user.role, 'value', user.role))
-    if role not in {'school_admin', 'school_staff', 'teacher'}:
+    if role not in {'school_admin', 'school_staff', 'teacher'} and not (role == 'superuser' and getattr(user,'school_id',None)):
         return [s for s in await catalogue(db) if s.is_active and (not assessment_only or s.assessment_enabled)]
     sid = getattr(user, 'school_id', None)
     if not sid:

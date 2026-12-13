@@ -20,7 +20,7 @@ def local_time(value):
     return value.astimezone(ZoneInfo('Asia/Qyzylorda')).strftime('%d.%m.%Y %H:%M') if value else ''
 
 def kind_for(user):
-    return 'archive_delete' if getattr(user.role,'value',user.role)=='superuser' else 'school_reset'
+    return 'archive_delete' if getattr(user.role,'value',user.role)=='superuser' and not getattr(user,'school_id',None) else 'school_reset'
 
 def response(request,user,template,data,status=200):
     lang=resolve_language(request,user)
@@ -38,7 +38,7 @@ def check_form(request,form):
 async def view(request,user,db,kind,error=None,status=200):
     plans=[];history=[];allowed=True
     try:
-        plans=await Service.choices(db,user.id,kind)
+        plans=await Service.choices(db,user.id,kind,school_id=user.school_id)
         if kind=='archive_delete':
             history=[dict(r)for r in (await db.execute(text('SELECT * FROM planning_data_operations ORDER BY created_at DESC LIMIT 30'))).mappings()]
         else:
@@ -68,7 +68,7 @@ async def preview(request:Request,db:AsyncSession=Depends(get_db),user=Depends(g
         if kind=='archive_delete' and form.get('selection')=='selected':
             selected=[int(v)for v in form.getlist('plan_ids')]
         elif kind=='archive_delete' and form.get('selection')!='all':raise MaintenanceError('invalid')
-        oid=await Service.create(db,user.id,kind,str(form.get('year','')),selected)
+        oid=await Service.create(db,user.id,kind,str(form.get('year','')),selected,school_id=user.school_id)
         await db.commit()
     except (MaintenanceError,ValueError)as exc:
         await db.rollback()
@@ -78,12 +78,17 @@ async def preview(request:Request,db:AsyncSession=Depends(get_db),user=Depends(g
 
 @router.get('/operations/{oid}',name='planning_data_operation')
 async def operation(request:Request,oid:str,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
-    try:op=await Service.load(db,user.id,oid,allow_super_read=True)
+    try:
+        op=await Service.load(db,user.id,oid,allow_super_read=True)
+        if getattr(request.state,'school_support',None) and op['school_id'] not in (None,user.school_id):raise MaintenanceError('forbidden')
     except MaintenanceError as exc:raise HTTPException(403,translator(resolve_language(request,user))(str(exc)))from exc
     return response(request,user,'planning/data_maintenance/operation.html',dict(op=op,error=None,phrase=confirmation(op['kind'],op['academic_year'],resolve_language(request,user),op['month'])))
 
 @router.post('/operations/{oid}/confirm',name='planning_data_confirm')
 async def confirm(request:Request,oid:str,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
+    if getattr(request.state,'school_support',None):
+        checked=await Service.load(db,user.id,oid)
+        if checked['school_id'] != user.school_id:raise HTTPException(403)
     form=await request.form();check_form(request,form)
     try:
         if form.get('confirmed')!='yes':raise MaintenanceError('phrase')
@@ -99,7 +104,9 @@ async def confirm(request:Request,oid:str,db:AsyncSession=Depends(get_db),user=D
 @router.get('/operations/{oid}/status',name='planning_data_status')
 async def status(request:Request,oid:str,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     from starlette.responses import JSONResponse
-    try:op=await Service.load(db,user.id,oid,allow_super_read=True)
+    try:
+        op=await Service.load(db,user.id,oid,allow_super_read=True)
+        if getattr(request.state,'school_support',None) and op['school_id'] not in (None,user.school_id):raise MaintenanceError('forbidden')
     except MaintenanceError:raise HTTPException(403)
     tr=translator(resolve_language(request,user))
     return JSONResponse(dict(state=op['state'],label=tr('expired_state' if op['state']=='expired' else op['state']),
@@ -107,7 +114,7 @@ async def status(request:Request,oid:str,db:AsyncSession=Depends(get_db),user=De
 
 @router.get('/month/{mid}',name='school_monthly_reset')
 async def month_page(request:Request,mid:int,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
-    try:chosen=await Service.month_choice(db,user.id,mid)
+    try:chosen=await Service.month_choice(db,user.id,mid,school_id=user.school_id)
     except MaintenanceError as exc:raise HTTPException(403,translator(resolve_language(request,user))(str(exc)))from exc
     return response(request,user,'planning/data_maintenance/month.html',dict(chosen=chosen,error=None))
 
@@ -115,7 +122,7 @@ async def month_page(request:Request,mid:int,db:AsyncSession=Depends(get_db),use
 async def month_preview(request:Request,mid:int,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     form=await request.form();check_form(request,form)
     try:
-        oid=await Service.create_month(db,user.id,mid)
+        oid=await Service.create_month(db,user.id,mid,school_id=user.school_id)
         await db.commit()
     except MaintenanceError as exc:
         await db.rollback()

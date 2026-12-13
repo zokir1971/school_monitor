@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% set ru=ui_language()=='ru' %}
+{% block title %}{{ 'Работа со школами' if ru else 'Мектептермен жұмыс' }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static',path='css/school_support.css') }}?v=478">{% endblock %}
+{% block extra_js %}<script defer src="{{ url_for('static',path='js/school_support_filters.js') }}?v=478"></script>{% endblock %}
+{% block content %}
+<main class="support-page">
+<h1>{{ 'Работа со школами' if ru else 'Мектептермен жұмыс' }}</h1>
+<p>{{ 'Выберите школу. Действия выполняются от вашего имени и сохраняются в журнале.' if ru else 'Мектепті таңдаңыз. Әрекеттер сіздің атыңыздан орындалып, журналға жазылады.' }}</p>
+<form method="get" action="/super/school-access" class="support-search support-search--filters" aria-label="{{ 'Фильтры списка школ' if ru else 'Мектептер тізімінің сүзгілері' }}" data-support-filters data-no-draft-restore>
+<label for="support-region">{{ 'Регион' if ru else 'Өңір' }}
+<select id="support-region" name="region_id" data-filter-region>
+<option value="">{{ 'Все регионы' if ru else 'Барлық өңірлер' }}</option>
+{% for r in regions %}<option value="{{ r.id }}" {% if r.id==region_id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+</select></label>
+<label for="support-district">{{ 'Район' if ru else 'Аудан' }}
+<select id="support-district" name="district_id" data-filter-district>
+<option value="">{{ 'Все районы' if ru else 'Барлық аудандар' }}</option>
+{% for d in districts %}<option value="{{ d.id }}" {% if d.id==district_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+</select></label>
+<label for="support-school">{{ 'Школа' if ru else 'Мектеп' }}
+<select id="support-school" name="school_id" data-filter-school {% if not district_id %}disabled{% endif %}>
+<option value="" data-all-label="{{ 'Все школы района' if ru else 'Ауданның барлық мектептері' }}" data-wait-label="{{ 'Сначала выберите район' if ru else 'Алдымен ауданды таңдаңыз' }}">{{ ('Все школы района' if ru else 'Ауданның барлық мектептері') if district_id else ('Сначала выберите район' if ru else 'Алдымен ауданды таңдаңыз') }}</option>
+{% for s in filter_schools %}<option value="{{ s.id }}" {% if s.id==school_id %}selected{% endif %}>№{{ s.id }} · {{ s.name }}</option>{% endfor %}
+</select></label>
+<div class="support-search-controls">
+<label for="support-query">{{ 'Поиск по названию или номеру' if ru else 'Атауы немесе нөмірі бойынша іздеу' }}<input id="support-query" name="q" value="{{ q }}" maxlength="120"></label>
+<label class="support-check"><input type="checkbox" name="drafts" value="true" {% if drafts %}checked{% endif %}>{{ 'С черновиком годового плана' if ru else 'Жылдық жоспар жобасы бар' }} · {{ current_year }}</label>
+<div class="support-buttons"><button type="submit">{{ 'Найти' if ru else 'Іздеу' }}</button><a href="/super/school-access">{{ 'Сбросить' if ru else 'Тазарту' }}</a></div>
+</div>
+</form>
+{% if filters_reset %}<p role="status">{{ 'Зависимые фильтры сброшены: район или школа не относятся к выбранной территории.' if ru else 'Тәуелді сүзгілер тазартылды: аудан немесе мектеп таңдалған аумаққа жатпайды.' }}</p>{% endif %}
+<div class="support-table"><table><thead><tr><th>{{ 'Школа' if ru else 'Мектеп' }}</th><th>{{ 'Годовой план' if ru else 'Жылдық жоспар' }}</th><th>{{ 'Действия' if ru else 'Әрекеттер' }}</th></tr></thead><tbody>
+{% for s in schools %}<tr><td><strong>{{ s.name }}</strong><small>№{{ s.id }} · {{ s.region or '' }} · {{ s.district or '' }}</small></td>
+<td>{% if s.plan_id %}{{ s.academic_year }}<small>{{ ('Черновик' if s.plan_status=='draft' else 'Активен' if s.plan_status=='active' else 'Архив') if ru else ('Жоба' if s.plan_status=='draft' else 'Белсенді' if s.plan_status=='active' else 'Мұрағат') }}</small>{% else %}{{ 'План текущего года не создан' if ru else 'Ағымдағы жылға жоспар құрылмаған' }}{% endif %}</td>
+<td><form method="post" action="/super/school-access/enter" class="support-buttons" data-no-draft-restore><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="school_id" value="{{ s.id }}"><button name="target" value="dashboard">{{ 'Открыть школу' if ru else 'Мектепті ашу' }}</button><button name="target" value="planning">{{ 'План ВШК' if ru else 'МІБ жоспары' }}</button></form></td></tr>
+{% else %}<tr><td colspan="3">{{ 'Школы не найдены.' if ru else 'Мектептер табылмады.' }}</td></tr>{% endfor %}
+</tbody></table></div>
+<nav class="support-buttons">{% if page>1 %}<a href="{{ previous_url }}">← {{ 'Назад' if ru else 'Артқа' }}</a>{% endif %}{% if has_next %}<a href="{{ next_url }}">{{ 'Далее' if ru else 'Келесі' }} →</a>{% endif %}</nav>
+<h2>{{ 'Последние действия суперадминистраторов' if ru else 'Бас әкімшілердің соңғы әрекеттері' }}</h2>
+<div class="support-table"><table><thead><tr><th>{{ 'Когда / кто' if ru else 'Қашан / кім' }}</th><th>{{ 'Школа' if ru else 'Мектеп' }}</th><th>{{ 'Действие' if ru else 'Әрекет' }}</th></tr></thead><tbody>
+{% for a in history %}<tr><td>{{ a.created_at }}<small>{{ a.actor_name }}</small></td><td>{{ a.school_name }}</td><td>{{ ('Вход в школу' if a.action=='enter' else 'Выход из школы' if a.action=='exit' else 'Изменение сохранено') if ru else ('Мектепке кіру' if a.action=='enter' else 'Мектептен шығу' if a.action=='exit' else 'Өзгеріс сақталды') }}<small>{{ a.method }} {{ a.path }}</small></td></tr>{% else %}<tr><td colspan="3">{{ 'Записей пока нет.' if ru else 'Әзірге жазбалар жоқ.' }}</td></tr>{% endfor %}
+</tbody></table></div>
+</main>
+{% endblock %}

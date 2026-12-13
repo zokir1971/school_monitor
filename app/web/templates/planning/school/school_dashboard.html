@@ -5,12 +5,8 @@
 {% block extra_css %}
 <link
   rel="stylesheet"
-  href="{{ url_for('static', path='css/planning/school_dashboard.css') }}?v=466"
+  href="{{ url_for('static', path='css/planning/school_dashboard.css') }}?v=481"
 >
-{% endblock %}
-
-{% block extra_js %}
-<script defer src="{{ url_for('static', path='js/planning_school_year.js') }}?v=465"></script>
 {% endblock %}
 
 {% block content %}
@@ -82,7 +78,7 @@
         </h2>
 
         <p class="planning-panel__description">
-          {{ 'Выберите год для просмотра. Год нового плана задаётся отдельно.' if is_ru else 'Көру үшін оқу жылын таңдаңыз. Жаңа жоспардың оқу жылы бөлек көрсетіледі.' }}
+          {{ 'Новый план создаётся только на текущий учебный год. Прошлые годы доступны для просмотра.' if is_ru else 'Жаңа жоспар тек ағымдағы оқу жылына құрылады. Өткен жылдарды қарауға болады.' }}
         </p>
       </div>
 
@@ -93,7 +89,7 @@
     </div>
 
 
-    <div class="planning-actions">
+    <div class="planning-actions{% if creation_state.kind != 'new' %} planning-actions--state{% endif %}">
 
       <!-- YEAR FILTER -->
 
@@ -130,87 +126,53 @@
       </form>
 
 
-      <!-- CREATE PLAN -->
-
-      <form
-        method="post"
-        action="/planning/school/create"
-        class="planning-form planning-form--create"
-        data-new-plan-form
-        data-no-draft-restore
-        data-current-year="{{ current_academic_year|default(academic_year) }}"
-      >
+      {% if creation_state.kind == 'new' %}
+      <form method="post" action="/planning/school/create"
+            class="planning-form planning-form--create" data-no-draft-restore>
         <div class="planning-field">
-          <label class="planning-field__label" for="create-academic-year">{{ 'Учебный год нового плана' if is_ru else 'Жаңа жоспардың оқу жылы' }}</label>
+          <label class="planning-field__label" for="create-academic-year">{{ 'Текущий учебный год' if is_ru else 'Ағымдағы оқу жылы' }}</label>
           <input id="create-academic-year" class="planning-field__control" type="text"
-                 name="academic_year" value="{{ create_academic_year|default(academic_year) }}"
-                 pattern="[0-9]{4}-[0-9]{4}" maxlength="9" required autocomplete="off"
-                 aria-describedby="create-year-help" data-new-plan-year>
-          <small id="create-year-help" class="planning-year-help">{{ 'Текущий учебный год' if is_ru else 'Ағымдағы оқу жылы' }}: {{ current_academic_year|default(academic_year) }}</small>
+                 name="academic_year" value="{{ current_academic_year }}" readonly
+                 aria-describedby="create-year-help">
+          <small id="create-year-help" class="planning-year-help">{{ 'Определяется автоматически с 1 августа.' if is_ru else '1 тамыздан бастап автоматты түрде анықталады.' }}</small>
         </div>
-
         <div class="planning-field">
-
-          <label
-            class="planning-field__label"
-            for="template-id"
-          >
-            {{ _('Белсенді үлгі') }}
-          </label>
-
-          <select
-            id="template-id"
-            class="planning-field__control"
-            name="template_id"
-            required
-            {% if not templates_active %}disabled{% endif %}
-          >
-
-            {% if templates_active %}
-
-              {% for template in templates_active %}
-
-                <option
-                  value="{{ template.id }}"
-                  {% if template.id == active_template_id %}
-                    selected
-                  {% endif %}
-                >
-                  {{ template.name }}
-                </option>
-
-              {% endfor %}
-
+          <label class="planning-field__label" for="template-id">{{ _('Белсенді үлгі') }}</label>
+          <select id="template-id" class="planning-field__control" name="template_id" required
+                  {% if not templates_active %}disabled{% endif %}>
+            {% for template in templates_active %}
+              <option value="{{ template.id }}" {% if template.id == active_template_id %}selected{% endif %}>{{ template.name }}</option>
             {% else %}
-
-              <option value="">
-                {{ _('Белсенді үлгі жоқ') }}
-              </option>
-
-            {% endif %}
-
+              <option value="">{{ _('Белсенді үлгі жоқ') }}</option>
+            {% endfor %}
           </select>
-
         </div>
-
-        <button
-          class="planning-btn planning-btn--primary"
-          type="submit"
-          {% if not templates_active %}disabled{% endif %}
-         data-sm-action="primary">
-          {{ _('Жоспар құру') }}
-        </button>
-
-        <div class="planning-year-confirmation" data-year-confirmation {% if not requires_year_confirmation %}hidden{% endif %}>
-          <p>{{ 'Выбран другой учебный год. Проверьте его перед созданием плана.' if is_ru else 'Басқа оқу жылы таңдалды. Жоспарды құрмас бұрын оны тексеріңіз.' }}</p>
-          <label for="confirm-academic-year">
-            <input id="confirm-academic-year" type="checkbox" name="confirm_academic_year" value="true"
-                   {% if confirm_academic_year %}checked{% endif %}
-                   {% if requires_year_confirmation %}required{% else %}disabled{% endif %} data-confirm-year>
-            <span>{{ 'Я намеренно создаю план за указанный учебный год' if is_ru else 'Мен көрсетілген оқу жылына жоспарды әдейі құрып жатырмын' }}</span>
-          </label>
-        </div>
+        <button class="planning-btn planning-btn--primary" type="submit"
+                {% if not templates_active %}disabled{% endif %} data-sm-action="primary">{{ _('Жоспар құру') }}</button>
       </form>
+      {% else %}
+      <div class="planning-lifecycle-state" role="status">
+        {% if creation_state.kind == 'draft' %}
+          <strong>{{ 'План ' ~ current_academic_year ~ ' ещё не активирован' if is_ru else current_academic_year ~ ' оқу жылының жоспары әлі белсендірілмеген' }}</strong>
+          <p>{{ 'Продолжите существующий черновик. Проверьте строки и ответственных, затем нажмите «Активировать план».' if is_ru else 'Бар жобаны жалғастырыңыз. Жолдар мен жауаптыларды тексеріп, «Жоспарды белсендіру» батырмасын басыңыз.' }}</p>
+        {% elif creation_state.kind == 'active' %}
+          <strong>{{ 'У школы уже есть активный план' if is_ru else 'Мектепте белсенді жоспар бар' }}: {{ creation_state.plan.academic_year }}</strong>
+          <p class="planning-lifecycle-state__hint">
+            <span>{{ 'Для перехода к новому учебному году сначала архивируйте завершённый план.' if is_ru else 'Жаңа оқу жылына өту үшін алдымен аяқталған жоспарды мұрағаттаңыз.' }}</span>
+            <span>{{ 'Затем создайте план текущего года.' if is_ru else 'Содан кейін ағымдағы жылға жоспар құрыңыз.' }}</span>
+          </p>
+        {% elif creation_state.kind == 'conflict' %}
+          <strong>{{ 'Обнаружено несколько рабочих планов. Обратитесь к администратору.' if is_ru else 'Бірнеше жұмыс жоспары анықталды. Әкімшіге хабарласыңыз.' }}</strong>
+        {% else %}
+          <strong>{{ 'План текущего года уже существует' if is_ru else 'Ағымдағы оқу жылының жоспары бар' }}</strong>
+          <p>{{ 'Повторное создание недоступно. Существующий план сохранён для просмотра.' if is_ru else 'Қайта құруға болмайды. Бар жоспар қарау үшін сақталған.' }}</p>
+        {% endif %}
+        {% if creation_state.plan %}
+          <a class="planning-btn planning-btn--secondary planning-lifecycle-state__action"
+             href="{{ request.url_for('school_plan_preview' if creation_state.kind == 'existing' else 'school_plan_view', plan_id=creation_state.plan.id) }}">{{ 'Открыть черновик' if is_ru and creation_state.kind == 'draft' else 'Жобаны ашу' if creation_state.kind == 'draft' else 'Открыть существующий план' if is_ru else 'Бар жоспарды ашу' }}</a>
+        {% endif %}
+      </div>
+      {% endif %}
 
     </div>
 
@@ -330,6 +292,10 @@
 
             </div>
 
+
+            {% if plan_status == 'draft' and plan.id not in activatable_ids %}
+              <div class="planning-plan-card__notice">{{ 'Этот черновик нельзя активировать: требуется текущий учебный год и отсутствие другого активного плана.' if is_ru else 'Бұл жобаны белсендіруге болмайды: оқу жылы ағымдағы болып, басқа белсенді жоспар болмауы керек.' }}</div>
+            {% endif %}
 
             {% if plan_status == 'archived' %}
 
@@ -492,8 +458,7 @@
           {% endif %}
         </strong>
 
-        {% if active_status != 'active'
-              and active_status != 'archived' %}
+        {% if active_plan.id in activatable_ids %}
 
           <form
             method="post"
@@ -502,6 +467,8 @@
               plan_id=active_plan.id
             ) }}"
             class="planning-summary__action"
+            data-confirm="{{ 'Вы проверили план и ответственных? Активировать план?' if is_ru else 'Жоспар мен жауаптыларды тексердіңіз бе? Жоспар белсендірілсін бе?' }}"
+            onsubmit="return confirm(this.dataset.confirm);"
           >
 
             <button

@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.planning.enums import PlanStatus
+from app.modules.planning.utils.academic_year import planning_today
 from app.modules.planning.models_school import SchoolPlan
 from app.modules.planning.repositories.month_plan_repository import (
     SchoolMonthlyPlanRepo,
@@ -73,104 +74,40 @@ class PlanningArchiveService:
         Все изменения выполняются одной транзакцией.
         """
 
-        # =====================================================
-        # 1. PLAN
-        # =====================================================
-
-        plan = await db.get(
-            SchoolPlan,
-            plan_id,
-        )
-
+        plan = await db.get(SchoolPlan, plan_id)
         if plan is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Годовой план ВШК не найден.",
-            )
-
-        # =====================================================
-        # 2. ACCESS
-        # =====================================================
-
-        assert_can_edit_school(
-            user,
-            school_id=plan.school_id,
-        )
-
-        # =====================================================
-        # 3. IDEMPOTENCY
-        # =====================================================
-
-        current_status = (
-            plan.status.value
-            if hasattr(plan.status, "value")
-            else str(plan.status)
-        )
-
-        if current_status == PlanStatus.ARCHIVED.value:
-            return ArchiveSchoolPlanResult(
-                plan_id=plan.id,
-                school_id=plan.school_id,
-                academic_year=plan.academic_year,
-                already_archived=True,
-                archived_month_plans=0,
-            )
-
-        # =====================================================
-        # 4. ACADEMIC YEAR
-        # =====================================================
-
-        PlanningArchiveService._validate_academic_year_is_finished(
-            plan.academic_year,
-            today=date.today(),
-        )
-
-        # =====================================================
-        # 5. ARCHIVE
-        # =====================================================
-
+            raise HTTPException(404, "Годовой план ВШК не найден.")
+        school_id = plan.school_id
+        assert_can_edit_school(user, school_id=school_id)
         try:
-            archived_month_plans = (
-                await SchoolMonthlyPlanRepo
-                .archive_month_plans_by_school_plan(
-                    db,
-                    school_plan_id=plan.id,
+            plans = await SchoolPlanningRepo.lock_school_plans(db, school_id=school_id)
+            plan = next((p for p in plans if p.id == plan_id), None)
+            if plan is None:
+                raise HTTPException(404, "Годовой план ВШК не найден.")
+            already_archived = getattr(plan.status, "value", plan.status) == PlanStatus.ARCHIVED.value
+            archived_month_plans = 0
+            if not already_archived:
+                PlanningArchiveService._validate_academic_year_is_finished(
+                    plan.academic_year, today=planning_today(),
                 )
+                await SchoolPlanningRepo.lock_plan_months(db, plan_id=plan.id)
+                archived_month_plans = await SchoolMonthlyPlanRepo.archive_month_plans_by_school_plan(
+                    db, school_plan_id=plan.id,
+                )
+                updated = await SchoolPlanningRepo.set_school_plan_status(
+                    db, plan_id=plan.id, school_id=school_id, status=PlanStatus.ARCHIVED,
+                )
+                if not updated:
+                    raise HTTPException(404, "Годовой план ВШК не найден.")
+            result = ArchiveSchoolPlanResult(
+                plan_id=plan.id, school_id=school_id, academic_year=plan.academic_year,
+                already_archived=already_archived, archived_month_plans=archived_month_plans,
             )
-
-            updated = (
-                await SchoolPlanningRepo
-                .set_school_plan_status(
-                    db,
-                    plan_id=plan.id,
-                    school_id=plan.school_id,
-                    status=PlanStatus.ARCHIVED,
-                )
-            )
-
-            if not updated:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Годовой план ВШК не найден.",
-                )
-
             await db.commit()
-
+            return result
         except Exception:
             await db.rollback()
             raise
-
-        # =====================================================
-        # 6. RESULT
-        # =====================================================
-
-        return ArchiveSchoolPlanResult(
-            plan_id=plan.id,
-            school_id=plan.school_id,
-            academic_year=plan.academic_year,
-            already_archived=False,
-            archived_month_plans=archived_month_plans,
-        )
 
     @staticmethod
     def _validate_academic_year_is_finished(

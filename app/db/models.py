@@ -51,3 +51,5 @@ from app.modules.assessment.models_ai_usage import UserAIMonthlyLimit, AIGenerat
 from app.modules.planning.models_data_maintenance import PlanningDataOperation, PlanningDataOperationItem
 
 from app.modules.assessment.models_listening import ListeningSource
+
+from app.modules.users.models_school_support import school_support_audit  # noqa: F401

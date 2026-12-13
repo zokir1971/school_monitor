@@ -32,7 +32,10 @@ from app.modules.planning.services.school_plan_service import (
 from app.modules.planning.validators import normalize_months_text_to_list
 from app.modules.planning.utils.academic_year import (
     AcademicYearError, current_academic_year, normalize_academic_year,
-    require_year_confirmation, browse_years,
+    browse_years,
+)
+from app.modules.planning.utils.annual_plan_policy import (
+    AnnualPlanPolicyError, creation_state, require_activation,
 )
 from app.modules.reports.enums import DocumentType
 from app.modules.users.deps import require_roles
@@ -119,11 +122,16 @@ def _dashboard_context(*, user, school, school_plans, templates_active, year,
     status_filter = {"active": "active", "archive": "archived"}.get(tab)
     plans = (all_plans if status_filter is None else
              [plan for plan in all_plans if plan.status == status_filter])
-    create_year = current_year if create_year is None else create_year
-    try:
-        valid_create_year = normalize_academic_year(create_year, allow_default=False)
-    except AcademicYearError:
-        valid_create_year = None
+    state = creation_state(school_plans, current_year)
+    activatable_ids = set()
+    for plan in school_plans:
+        if getattr(plan.status, "value", plan.status) != "draft":
+            continue
+        try:
+            require_activation(plan, school_plans, current_year)
+        except (AnnualPlanPolicyError, AcademicYearError):
+            continue
+        activatable_ids.add(plan.id)
     return {
         "user": user, "school": school, "academic_year": year, "tab": tab,
         "templates_active": templates_active,
@@ -132,9 +140,8 @@ def _dashboard_context(*, user, school, school_plans, templates_active, year,
         "plans": plans, "active_plan": _pick_active_plan(all_plans),
         "PlanStatus": PlanStatus, "current_academic_year": current_year,
         "academic_year_choices": browse_years(current_year, year, school_plans),
-        "create_academic_year": create_year,
-        "confirm_academic_year": confirmed,
-        "requires_year_confirmation": bool(valid_create_year and valid_create_year != current_year),
+        "create_academic_year": current_year,
+        "creation_state": state, "activatable_ids": activatable_ids,
         "error": error, "academic_year_error": year_error,
     }
 
@@ -194,48 +201,36 @@ async def school_dashboard(
 async def school_create_plan(
         request: Request,
         template_id: int = Form(...),
-        academic_year: str = Form(...),
-        confirm_academic_year: bool = Form(False),
+        academic_year: str | None = Form(None),
         db: AsyncSession = Depends(get_db),
         user=Depends(require_roles(UserRole.SCHOOL_ADMIN)),
 ):
-    current_year = current_academic_year()
-    selected_year = academic_year.strip()
-    year = current_year
-    error = None
-    year_error = False
-    try:
-        year = normalize_academic_year(selected_year, allow_default=False)
-        selected_year = year
-        require_year_confirmation(year, current=current_year, confirmed=confirm_academic_year)
-    except AcademicYearError as exc:
-        error = exc.localized(resolve_language(request, user))
-        year_error = True
-
     school_id = _require_school_id(user)
+    lang = resolve_language(request, user)
+    try:
+        result = await SchoolPlanningService.create_plan_from_template(
+            db, school_id=school_id, template_id=template_id, academic_year=academic_year,
+        )
+    except (AnnualPlanPolicyError, AcademicYearError) as exc:
+        error = exc.localized(lang)
+    except ValueError as exc:
+        error = str(exc)
+    else:
+        return RedirectResponse(url=f"/planning/school/plan/{result.plan_id}", status_code=303)
+
+    # The service rolls back rejected writes, expiring ORM objects.
+    await db.refresh(user)
     school = await _get_school_or_400(db, school_id=school_id)
     templates_active = await SchoolPlanningRepo.list_active_templates(db)
-    if error is None:
-        try:
-            result = await SchoolPlanningService.create_plan_from_template(
-                db, school_id=school_id, template_id=template_id,
-                academic_year=year, allow_multiple_per_year=False,
-            )
-        except ValueError as exc:
-            error = str(exc)
-        else:
-            return RedirectResponse(url=f"/planning/school/plan/{result.plan_id}", status_code=303)
-
     school_plans = await SchoolPlanningRepo.list_school_plans(db, school_id=school_id)
+    current_year = current_academic_year()
     return render(
         templates, request, "planning/school/school_dashboard.html",
         _dashboard_context(user=user, school=school, school_plans=school_plans,
-            templates_active=templates_active, year=year, current_year=current_year,
-            create_year=selected_year, confirmed=confirm_academic_year,
-            template_id=template_id, error=error, year_error=year_error),
-        status_code=400,
+            templates_active=templates_active, year=current_year, current_year=current_year,
+            template_id=template_id, error=error, year_error=True),
+        status_code=409,
     )
-
 
 # -----------------------------
 # 3) View plan (choose direction)
@@ -256,6 +251,18 @@ async def school_plan_view(
         db, template_id=plan.template_id
     )
 
+    current = current_academic_year()
+    plans = await SchoolPlanningRepo.list_school_plans(db, school_id=school_id)
+    activation_error = None
+    can_activate = False
+    if getattr(plan.status, "value", plan.status) == "draft":
+        try:
+            require_activation(plan, plans, current)
+        except (AnnualPlanPolicyError, AcademicYearError) as exc:
+            activation_error = exc.localized(resolve_language(request, user))
+        else:
+            can_activate = True
+
     return render(
         templates,
         request,
@@ -264,6 +271,7 @@ async def school_plan_view(
             "user": user,
             "plan": plan,
             "template_directions": tds,
+            "can_activate": can_activate, "activation_error": activation_error,
             "MONTH_NAMES": MONTH_NAMES,
         },
     )
@@ -766,13 +774,22 @@ async def school_plan_activate(
 ):
     school_id = _require_school_id(user)
 
-    await _get_plan_or_404(db, plan_id=plan_id, school_id=school_id)
-
-    await SchoolPlanningRepo.activate_plan(
-        db,
-        plan_id=plan_id,
-        school_id=school_id,
-    )
+    lang = resolve_language(request, user)
+    try:
+        await SchoolPlanningService.activate_plan(db, plan_id=plan_id, school_id=school_id)
+    except (AnnualPlanPolicyError, AcademicYearError) as exc:
+        error = exc.localized(lang)
+        await db.refresh(user)
+        school = await _get_school_or_400(db, school_id=school_id)
+        school_plans = await SchoolPlanningRepo.list_school_plans(db, school_id=school_id)
+        templates_active = await SchoolPlanningRepo.list_active_templates(db)
+        current = current_academic_year()
+        return render(
+            templates, request, "planning/school/school_dashboard.html",
+            _dashboard_context(user=user, school=school, school_plans=school_plans,
+                templates_active=templates_active, year=current, current_year=current,
+                error=error, year_error=True), status_code=409,
+        )
 
     return RedirectResponse(
         request.url_for("school_plan_view", plan_id=plan_id),
