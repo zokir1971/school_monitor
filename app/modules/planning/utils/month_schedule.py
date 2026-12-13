@@ -1,6 +1,6 @@
 """Monthly eligibility uses user-selected period fields, never template deadlines."""
 import re
-from app.modules.planning.constants import ACADEMIC_MONTHS
+from app.modules.planning.constants import ACADEMIC_MONTHS, MONTHLY_PERIOD_MONTHS
 from app.modules.planning.utils.month_plan_utils import quarter_of_month,previous_months_in_quarter
 
 def code(value):return getattr(value,'value',value)
@@ -9,7 +9,8 @@ def integers(value):return {int(v)for v in re.findall(r'\d+',str('' if value is 
 def period_matches(row,month):
     if field(row,'is_excluded') or month not in ACADEMIC_MONTHS:return False
     kind=code(field(row,'period_type'))
-    if kind in ('all_year','monthly'):return True
+    if kind=='all_year':return True
+    if kind=='monthly':return month in MONTHLY_PERIOD_MONTHS
     if kind=='month':
         try:return int(field(row,'period_value_int'))==month
         except (TypeError,ValueError):return False

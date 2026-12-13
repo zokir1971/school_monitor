@@ -32,6 +32,10 @@ ACADEMIC_MONTH_ORDER = {
 
 ACADEMIC_MONTHS = tuple(ACADEMIC_MONTH_ORDER.keys())
 
+# Recurring instructional control runs September-May. The full planning
+# calendar above still includes August and June for administrative tasks.
+MONTHLY_PERIOD_MONTHS = (9, 10, 11, 12, 1, 2, 3, 4, 5)
+
 # =========================================================
 # Учебные четверти
 # =========================================================
