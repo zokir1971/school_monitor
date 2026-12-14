@@ -5,7 +5,10 @@ from __future__ import annotations
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool, text
+from sqlalchemy import create_engine, pool, text
+from sqlalchemy.engine import URL, make_url
+
+from app.core.config import get_settings
 
 config = context.config
 
@@ -46,10 +49,24 @@ def include_object(
     return True
 
 
+def database_url() -> URL:
+    # Match the application's .env / process environment, never alembic.ini.
+    try:
+        value = get_settings().DATABASE_URL
+        url = make_url(value)
+    except Exception:
+        raise RuntimeError(
+            "Unable to load application DATABASE_URL; check application settings."
+        ) from None
+    if url.get_backend_name() != "postgresql":
+        raise RuntimeError("Alembic requires a PostgreSQL DATABASE_URL.")
+    # Alembic's synchronous environment needs psycopg2 instead of asyncpg.
+    # Pass the URL object directly: passwords never enter ConfigParser.
+    return url.set(drivername="postgresql+psycopg2")
+
+
 def run_migrations_offline() -> None:
-    url = config.get_main_option(
-        "sqlalchemy.url"
-    )
+    url = database_url()
 
     context.configure(
         url=url,
@@ -70,13 +87,12 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    connectable = engine_from_config(
-        config.get_section(
-            config.config_ini_section
-        ),
-        prefix="sqlalchemy.",
+    connectable = create_engine(
+        database_url(),
         poolclass=pool.NullPool,
         future=True,
+        hide_parameters=True,
+        echo=False,
     )
 
     with connectable.connect() as connection:
